@@ -14,7 +14,7 @@ final class EntityMacroTests: XCTestCase {
         assertExpansionMatchesFixture(
             """
             @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
-            public final class Note: DatabaseEntity, DatabaseObject {
+            public final class Note: DatabaseEntity, IdentifiableDatabaseObject {
                 public typealias Schema = AppSchema
                 @Attribute public var id: String
                 /// The text.
@@ -39,7 +39,7 @@ final class EntityMacroTests: XCTestCase {
         assertExpansionMatchesFixture(
             """
             @Entity
-            final class Item: DatabaseEntity, DatabaseObject {
+            final class Item: DatabaseEntity, IdentifiableDatabaseObject {
                 typealias Schema = AppSchema
                 static var idKey: String { "key" }
                 @Attribute("key") var id: String
@@ -59,7 +59,7 @@ final class EntityMacroTests: XCTestCase {
         assertExpansionMatchesFixture(
             """
             @Entity(attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
-            class Asset: DatabaseEntity, DatabaseObject, SoftDeletable {
+            class Asset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable {
                 typealias Schema = CatalogSchema
                 static var softDeletion: SoftDeletion { .flag("a_deleted") }
                 @Attribute var id: String
@@ -81,7 +81,7 @@ final class EntityMacroTests: XCTestCase {
         assertExpansionMatchesFixture(
             """
             @Entity(storageAccess: .private)
-            final class Secret: DatabaseEntity, DatabaseObject {
+            final class Secret: DatabaseEntity, IdentifiableDatabaseObject {
                 typealias Schema = AppSchema
                 @Attribute var id: String
                 @Attribute var value: Data?
@@ -106,7 +106,7 @@ final class EntityMacroTests: XCTestCase {
     func testToManyNeedsInverseOrJoin() {
         XCTAssertEqual(diagnosticMessages(of: """
         @Entity
-        final class Note: DatabaseEntity, DatabaseObject {
+        final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Relationship var tags: [Tag]
         }
@@ -116,7 +116,7 @@ final class EntityMacroTests: XCTestCase {
     func testEntityNeedsAnIdentifier() {
         XCTAssertEqual(diagnosticMessages(of: """
         @Entity
-        final class Note: DatabaseEntity, DatabaseObject {
+        final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var text: String
         }
         """), ["'@Entity' needs an 'id' attribute, the row's primary key: '@Attribute var id: String'"])
@@ -125,7 +125,7 @@ final class EntityMacroTests: XCTestCase {
     func testParentMustBeTheSuperclass() {
         XCTAssertEqual(diagnosticMessages(of: """
         @Entity(parent: Asset.self)
-        final class Lens: DatabaseEntity, DatabaseObject {
+        final class Lens: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
         }
         """), ["'parent:' must name the superclass, first in the inheritance clause: 'DatabaseEntity.self'"])
@@ -134,7 +134,7 @@ final class EntityMacroTests: XCTestCase {
     func testRelationshipNeedsAnOptionalOrAnArray() {
         XCTAssertEqual(diagnosticMessages(of: """
         @Entity
-        final class Note: DatabaseEntity, DatabaseObject {
+        final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Relationship var cue: Cue
         }
@@ -144,7 +144,7 @@ final class EntityMacroTests: XCTestCase {
     func testCoderAndDefaultAreExclusive() {
         XCTAssertEqual(diagnosticMessages(of: """
         @Entity
-        final class Note: DatabaseEntity, DatabaseObject {
+        final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Attribute(default: [], coder: TagChainCoder.self) var tags: [Tag]
         }

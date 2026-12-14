@@ -1,77 +1,77 @@
 
-public final class Note: DatabaseEntity, DatabaseObject {
+public final class Note: DatabaseEntity, IdentifiableDatabaseObject {
     public typealias Schema = AppSchema
     public var id: String {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .id)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_id)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .id)
+            return DatabaseKit.StoredAccessor.read(self.record.a_id)
         }
     }
     /// The text.
     public var text: String {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .text)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_text)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .text)
+            return DatabaseKit.StoredAccessor.read(self.record.a_text)
         }
         set {
-            self.record.a_text = DatabaseKitGRDB.StoredAccessor.write(newValue)
+            self.record.a_text = DatabaseKit.StoredAccessor.write(newValue)
         }
     }
     public var order: Int {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .order)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_sortOrder)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .order)
+            return DatabaseKit.StoredAccessor.read(self.record.a_sortOrder)
         }
     }
     public var kind: Kind {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .kind)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_kind, default: Kind.note)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .kind)
+            return DatabaseKit.StoredAccessor.read(self.record.a_kind, default: Kind.note)
         }
     }
     public var start: BarBeatPosition? {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .start)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_start)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .start)
+            return DatabaseKit.StoredAccessor.read(self.record.a_start)
         }
     }
     public var labels: Set<String> {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .labels)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_labels)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .labels)
+            return DatabaseKit.StoredAccessor.read(self.record.a_labels)
         }
     }
     public var version: SemanticVersion {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .version)
-            return DatabaseKitGRDB.StoredAccessor.read(self.record.a_version)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .version)
+            return DatabaseKit.StoredAccessor.read(self.record.a_version)
         }
     }
     public var chain: [Tag] {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .chain)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .chain)
             return TagChainCoder.decode(self.record.a_chain)
         }
     }
     public var cue: Cue? {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .cue)
-            return DatabaseKitGRDB.StoredAccessor.read(self.graph.toOne(Cue.self, id: self.record.r_cue))
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .cue)
+            return DatabaseKit.StoredAccessor.read(self.graph.toOne(Cue.self, id: self.record.r_cue))
         }
         set {
-            self.record.r_cue = DatabaseKitGRDB.StoredAccessor.write(newValue)
+            self.record.r_cue = DatabaseKit.StoredAccessor.write(newValue)
         }
     }
     public var tags: [Tag] {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .tags)
-            return DatabaseKitGRDB.StoredAccessor.readSorted(self.graph.toMany(Note.tagsRelation, of: self))
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .tags)
+            return DatabaseKit.StoredAccessor.readSorted(self.graph.toMany(Note.tagsRelation, of: self))
         }
     }
     public var links: [Link] {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .links)
-            return DatabaseKitGRDB.StoredAccessor.read(self.graph.toMany(Note.linksRelation, of: self))
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .links)
+            return DatabaseKit.StoredAccessor.read(self.graph.toMany(Note.linksRelation, of: self))
         }
         set {
             try? self.graph.setToMany(Note.linksRelation, of: self, targets: newValue)
@@ -79,9 +79,9 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
     public var position: Position? {
         get {
-            DatabaseKitGRDB.StoredAccessor.willAccess(self, \Columns.Type .position)
-            let targets: AssetLink? = DatabaseKitGRDB.StoredAccessor.read(self.graph.toOne(AssetLink.self, id: self.record.r_position))
-            return DatabaseKitGRDB.StoredAccessor.read(targets, through: \AssetLink.asset)
+            DatabaseKit.StoredAccessor.willAccess(self, \Columns.Type .position)
+            let targets: AssetLink? = DatabaseKit.StoredAccessor.read(self.graph.toOne(AssetLink.self, id: self.record.r_position))
+            return DatabaseKit.StoredAccessor.read(targets, through: \AssetLink.asset)
         }
     }
 
@@ -94,7 +94,7 @@ public final class Note: DatabaseEntity, DatabaseObject {
         /// The stored form of `order`.
         public var a_sortOrder: Int32 = DatabaseKitGRDB.columnDefault()
         /// The stored form of `kind`.
-        public var a_kind: Kind.StoredColumn = DatabaseKitGRDB.StoredAccessor.write(Kind.note) as Kind.StoredColumn
+        public var a_kind: Kind.StoredColumn = DatabaseKit.StoredAccessor.write(Kind.note) as Kind.StoredColumn
         /// The stored form of `start`.
         public var a_start: BarBeatPosition.OptionalStoredColumn = DatabaseKitGRDB.columnDefault()
         /// The stored form of `labels`.
@@ -175,13 +175,13 @@ public final class Note: DatabaseEntity, DatabaseObject {
             case "a_chain":
             return record.a_chain
             case "r_cue":
-            return DatabaseKitGRDB.StoredAccessor.readUnfiltered(graph.toOne(Cue.self, id: record.r_cue))
+            return DatabaseKit.StoredAccessor.readUnfiltered(graph.toOne(Cue.self, id: record.r_cue))
             case "r_tags":
-            return DatabaseKitGRDB.StoredAccessor.readUnfiltered(graph.toMany(Note.tagsRelation, of: self))
+            return DatabaseKit.StoredAccessor.readUnfiltered(graph.toMany(Note.tagsRelation, of: self))
             case "r_links":
-            return DatabaseKitGRDB.StoredAccessor.readUnfiltered(graph.toMany(Note.linksRelation, of: self))
+            return DatabaseKit.StoredAccessor.readUnfiltered(graph.toMany(Note.linksRelation, of: self))
             case "r_position":
-            return DatabaseKitGRDB.StoredAccessor.readUnfiltered(graph.toOne(AssetLink.self, id: record.r_position))
+            return DatabaseKit.StoredAccessor.readUnfiltered(graph.toOne(AssetLink.self, id: record.r_position))
             default:
             return super.storageValue(forKey: key)
         }
@@ -221,22 +221,27 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The table of `Note`, generated by `@Entity`.
-    public static var tableName: String {
+    public override class var tableName: String {
         "Note"
     }
 
     /// The column storing the identifier, generated by `@Entity`.
-    public static var idKey: String {
+    public override class var idKey: String {
         "a_id"
     }
 
     /// The columns `Note` declares itself, for the schema, generated by `@Entity`.
-    public static var ownColumnDefinitions: [DatabaseKitGRDB.ColumnDefinition] {
+    public override class var ownColumnDefinitions: [DatabaseKitGRDB.ColumnDefinition] {
         Record.columnDefinitions
     }
 
+    /// The to-many relationships of `Note` by storage key, for the queries, generated by `@Entity`.
+    public override class var toManyRelations: [String: any DatabaseKitGRDB.AnyToManyRelation] {
+        ["r_tags": Note.tagsRelation, "r_links": Note.linksRelation]
+    }
+
     /// The join tables of the many-to-many relationships of `Note`, for the schema, generated by `@Entity`.
-    public static var joinTableDefinitions: [DatabaseKitGRDB.JoinTableDefinition] {
+    public override class var joinTableDefinitions: [DatabaseKitGRDB.JoinTableDefinition] {
         [Note.tagsRelation.joinTableDefinition, Note.linksRelation.joinTableDefinition].compactMap {
             $0
         }
@@ -249,53 +254,53 @@ public final class Note: DatabaseEntity, DatabaseObject {
     public static let linksRelation = DatabaseKitGRDB.ToManyRelation<Note, Link>(name: "links", join: "noteLink", ownerKey: "noteId", targetKey: "linkId")
 
     /// The typed predicate of `Note`, generated by `@Entity`.
-    public struct Query: DatabaseKitGRDB.DatabaseQuery {
-        public let expression: DatabaseKitGRDB.QueryExpression<Note>
-        public init(_ expression: DatabaseKitGRDB.QueryExpression<Note>) {
+    public struct Query: DatabaseKit.DatabaseQuery {
+        public let expression: DatabaseKit.QueryExpression<Note>
+        public init(_ expression: DatabaseKit.QueryExpression<Note>) {
             self.expression = expression
         }
-        public static func id(_ match: DatabaseKitGRDB.Match<String>) -> Query {
+        public static func id(_ match: DatabaseKit.Match<String>) -> Query {
                 .init(.match("a_id", match))
             }
         public static func id(_ value: String) -> Query {
             .id(.equal(value))
         }
         /// The text.
-        public static func text(_ match: DatabaseKitGRDB.Match<String>) -> Query {
+        public static func text(_ match: DatabaseKit.Match<String>) -> Query {
             .init(.match("a_text", match))
         }
         /// The text.
         public static func text(_ value: String) -> Query {
             .text(.equal(value))
         }
-        public static func order(_ match: DatabaseKitGRDB.Match<Int>) -> Query {
+        public static func order(_ match: DatabaseKit.Match<Int>) -> Query {
             .init(.match("a_sortOrder", match))
         }
         public static func order(_ value: Int) -> Query {
             .order(.equal(value))
         }
-        public static func kind(_ match: DatabaseKitGRDB.Match<Kind>) -> Query {
+        public static func kind(_ match: DatabaseKit.Match<Kind>) -> Query {
             .init(.match("a_kind", match))
         }
         public static func kind(_ value: Kind) -> Query {
             .kind(.equal(value))
         }
-        public static func start(_ match: DatabaseKitGRDB.Match<BarBeatPosition?>) -> Query {
+        public static func start(_ match: DatabaseKit.Match<BarBeatPosition?>) -> Query {
             .init(.match("a_start", match))
         }
         public static func start(_ value: BarBeatPosition?) -> Query {
             .start(.equal(value))
         }
-        public static func labels(_ match: DatabaseKitGRDB.Match<Set<String>>) -> Query {
+        public static func labels(_ match: DatabaseKit.Match<Set<String>>) -> Query {
             .init(.match("a_labels", match))
         }
-        public static func version(_ match: DatabaseKitGRDB.Match<SemanticVersion>) -> Query {
+        public static func version(_ match: DatabaseKit.Match<SemanticVersion>) -> Query {
             .init(.match("a_version", match))
         }
-        public static func chain(_ match: DatabaseKitGRDB.Match<[Tag]>) -> Query {
+        public static func chain(_ match: DatabaseKit.Match<[Tag]>) -> Query {
             .init(.match("a_chain", match.encoded(by: TagChainCoder.self)))
         }
-        public static func cue(_ match: DatabaseKitGRDB.Match<Cue?>) -> Query {
+        public static func cue(_ match: DatabaseKit.Match<Cue?>) -> Query {
             .init(.match("r_cue", match))
         }
         public static func cue(_ target: Cue?) -> Query {
@@ -304,13 +309,13 @@ public final class Note: DatabaseEntity, DatabaseObject {
         public static func cue(_ query: Cue.Query) -> Query {
             .init(.relation("r_cue", Cue.self, query.expression))
         }
-        public static func tags(_ match: DatabaseKitGRDB.CollectionMatch<Tag>) -> Query {
-            .init(.collection(Note.tagsRelation, match))
+        public static func tags(_ match: DatabaseKit.CollectionMatch<Tag>) -> Query {
+            .init(.collection("r_tags", match))
         }
-        public static func links(_ match: DatabaseKitGRDB.CollectionMatch<Link>) -> Query {
-            .init(.collection(Note.linksRelation, match))
+        public static func links(_ match: DatabaseKit.CollectionMatch<Link>) -> Query {
+            .init(.collection("r_links", match))
         }
-        public static func position(_ match: DatabaseKitGRDB.Match<AssetLink?>) -> Query {
+        public static func position(_ match: DatabaseKit.Match<AssetLink?>) -> Query {
             .init(.match("r_position", match))
         }
         public static func position(_ target: AssetLink?) -> Query {
@@ -322,9 +327,9 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The typed sort descriptor of `Note`, generated by `@Entity`.
-    public struct Sort: DatabaseKitGRDB.DatabaseSort {
-        public let expression: DatabaseKitGRDB.SortExpression<Note>
-        public init(_ expression: DatabaseKitGRDB.SortExpression<Note>) {
+    public struct Sort: DatabaseKit.DatabaseSort {
+        public let expression: DatabaseKit.SortExpression<Note>
+        public init(_ expression: DatabaseKit.SortExpression<Note>) {
             self.expression = expression
         }
         public static var id: Sort {
@@ -346,7 +351,7 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The typed attribute values of `Note`, for batch requests too, generated by `@Entity`.
-    public struct AttributeAssignment: DatabaseKitGRDB.EntityAttributeAssignment {
+    public struct AttributeAssignment: DatabaseKit.EntityAttributeAssignment {
         public typealias Root = Note
         public let storageKey: String
         public let storageValue: Any?
@@ -355,46 +360,46 @@ public final class Note: DatabaseEntity, DatabaseObject {
             self.storageValue = storageValue
         }
         public static func id(_ value: String) -> AttributeAssignment {
-                .init(storageKey: "a_id", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as String)
+                .init(storageKey: "a_id", storageValue: DatabaseKit.StoredAccessor.write(value) as String)
             }
         /// The text.
         public static func text(_ value: String) -> AttributeAssignment {
-            .init(storageKey: "a_text", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as String)
+            .init(storageKey: "a_text", storageValue: DatabaseKit.StoredAccessor.write(value) as String)
         }
         /// The stored form of `order`, written as is.
         public static func order(stored value: Int32) -> AttributeAssignment {
             .init(storageKey: "a_sortOrder", storageValue: value)
         }
         public static func order(_ value: Int) -> AttributeAssignment {
-            .init(storageKey: "a_sortOrder", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as Int32)
+            .init(storageKey: "a_sortOrder", storageValue: DatabaseKit.StoredAccessor.write(value) as Int32)
         }
         /// The stored form of `kind`, written as is.
         public static func kind(stored value: Kind.StoredColumn) -> AttributeAssignment {
             .init(storageKey: "a_kind", storageValue: value)
         }
         public static func kind(_ value: Kind) -> AttributeAssignment {
-            .init(storageKey: "a_kind", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as Kind.StoredColumn)
+            .init(storageKey: "a_kind", storageValue: DatabaseKit.StoredAccessor.write(value) as Kind.StoredColumn)
         }
         /// The stored form of `start`, written as is.
         public static func start(stored value: BarBeatPosition.OptionalStoredColumn) -> AttributeAssignment {
             .init(storageKey: "a_start", storageValue: value)
         }
         public static func start(_ value: BarBeatPosition?) -> AttributeAssignment {
-            .init(storageKey: "a_start", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as BarBeatPosition.OptionalStoredColumn)
+            .init(storageKey: "a_start", storageValue: DatabaseKit.StoredAccessor.write(value) as BarBeatPosition.OptionalStoredColumn)
         }
         /// The stored form of `labels`, written as is.
         public static func labels(stored value: Set<String>?) -> AttributeAssignment {
             .init(storageKey: "a_labels", storageValue: value)
         }
         public static func labels(_ value: Set<String>) -> AttributeAssignment {
-            .init(storageKey: "a_labels", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as Set<String>)
+            .init(storageKey: "a_labels", storageValue: DatabaseKit.StoredAccessor.write(value) as Set<String>)
         }
         /// The stored form of `version`, written as is.
         public static func version(stored value: SemanticVersion.StoredColumn) -> AttributeAssignment {
             .init(storageKey: "a_version", storageValue: value)
         }
         public static func version(_ value: SemanticVersion) -> AttributeAssignment {
-            .init(storageKey: "a_version", storageValue: DatabaseKitGRDB.StoredAccessor.write(value) as SemanticVersion.StoredColumn)
+            .init(storageKey: "a_version", storageValue: DatabaseKit.StoredAccessor.write(value) as SemanticVersion.StoredColumn)
         }
         /// The stored form of `chain`, written as is.
         public static func chain(stored value: TagChainCoder.Stored) -> AttributeAssignment {
@@ -406,7 +411,7 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The typed attribute and relationship values of `Note` written on one object, generated by `@Entity`.
-    public struct Assignment: DatabaseKitGRDB.EntityAssignment {
+    public struct Assignment: DatabaseKit.EntityAssignment {
         public typealias Root = Note
         public let storageKey: String
         public let storageValue: Any?
@@ -478,53 +483,53 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The attributes and relationships of `Note` in their stored form, generated by `@Entity`.
-    public enum Columns: DatabaseKitGRDB.ColumnListing {
+    public enum Columns: DatabaseKit.ColumnListing {
         /// The stored form of `id`.
-        public static var id: DatabaseKitGRDB.Column<Note, String> {
+        public static var id: DatabaseKit.Column<Note, String> {
             .init(key: "a_id")
         }
         /// The text.
-        public static var text: DatabaseKitGRDB.Column<Note, String> {
+        public static var text: DatabaseKit.Column<Note, String> {
             .init(key: "a_text")
         }
         /// The stored form of `order`.
-        public static var order: DatabaseKitGRDB.Column<Note, Int32> {
+        public static var order: DatabaseKit.Column<Note, Int32> {
             .init(key: "a_sortOrder")
         }
         /// The stored form of `kind`.
-        public static var kind: DatabaseKitGRDB.Column<Note, Kind.StoredColumn> {
+        public static var kind: DatabaseKit.Column<Note, Kind.StoredColumn> {
             .init(key: "a_kind")
         }
         /// The stored form of `start`.
-        public static var start: DatabaseKitGRDB.Column<Note, BarBeatPosition.OptionalStoredColumn> {
+        public static var start: DatabaseKit.Column<Note, BarBeatPosition.OptionalStoredColumn> {
             .init(key: "a_start")
         }
         /// The stored form of `labels`.
-        public static var labels: DatabaseKitGRDB.Column<Note, Set<String>?> {
+        public static var labels: DatabaseKit.Column<Note, Set<String>?> {
             .init(key: "a_labels")
         }
         /// The stored form of `version`.
-        public static var version: DatabaseKitGRDB.Column<Note, SemanticVersion.StoredColumn> {
+        public static var version: DatabaseKit.Column<Note, SemanticVersion.StoredColumn> {
             .init(key: "a_version")
         }
         /// The stored form of `chain`.
-        public static var chain: DatabaseKitGRDB.Column<Note, TagChainCoder.Stored> {
+        public static var chain: DatabaseKit.Column<Note, TagChainCoder.Stored> {
             .init(key: "a_chain")
         }
         /// The `cue` relationship.
-        public static var cue: DatabaseKitGRDB.Column<Note, Cue.ID?> {
+        public static var cue: DatabaseKit.Column<Note, Cue.ID?> {
             .init(key: "r_cue")
         }
         /// The `tags` relationship.
-        public static var tags: DatabaseKitGRDB.Column<Note, [Tag]> {
+        public static var tags: DatabaseKit.Column<Note, [Tag]> {
             .init(key: "r_tags")
         }
         /// The `links` relationship.
-        public static var links: DatabaseKitGRDB.Column<Note, [Link]> {
+        public static var links: DatabaseKit.Column<Note, [Link]> {
             .init(key: "r_links")
         }
         /// The `position` relationship.
-        public static var position: DatabaseKitGRDB.Column<Note, AssetLink.ID?> {
+        public static var position: DatabaseKit.Column<Note, AssetLink.ID?> {
             .init(key: "r_position")
         }
         /// Every column of `Note`, its parent's included, generated by `@Entity`.
@@ -576,11 +581,11 @@ public final class Note: DatabaseEntity, DatabaseObject {
         }
         /// The `tags` relationship as stored, zombies included.
         public var tags: [Tag] {
-            DatabaseKitGRDB.StoredAccessor.readUnfiltered(object.graph.toMany(Note.tagsRelation, of: object))
+            DatabaseKit.StoredAccessor.readUnfiltered(object.graph.toMany(Note.tagsRelation, of: object))
         }
         /// The `links` relationship as stored, zombies included.
         public var links: [Link] {
-            DatabaseKitGRDB.StoredAccessor.readUnfiltered(object.graph.toMany(Note.linksRelation, of: object))
+            DatabaseKit.StoredAccessor.readUnfiltered(object.graph.toMany(Note.linksRelation, of: object))
         }
         /// The identifier the `position` column holds.
         public var position: AssetLink.ID? {
@@ -594,7 +599,7 @@ public final class Note: DatabaseEntity, DatabaseObject {
     }
 
     /// The values of the columns of a fake `Note`, its parent's included, for `FakeProviding`, generated by `@Entity`.
-    public final class Faker: DatabaseKitGRDB.EntityFaker {
+    public final class Faker: DatabaseKit.EntityFaker {
         /// The fake value of `id`.
         public func id(_ value: @autoclosure @escaping () throws -> String) -> Self {
             provide("a_id") {
@@ -727,47 +732,47 @@ public final class Note: DatabaseEntity, DatabaseObject {
     public typealias FakeAssignment = Assignment
 
     /// The `id` field, for the expression form of the queries.
-    public static var id: DatabaseKitGRDB.Field<Note, String> {
+    public static var id: DatabaseKit.Field<Note, String> {
         .init(key: "a_id")
     }
 
     /// The text.
-    public static var text: DatabaseKitGRDB.Field<Note, String> {
+    public static var text: DatabaseKit.Field<Note, String> {
         .init(key: "a_text")
     }
 
     /// The `order` field, for the expression form of the queries.
-    public static var order: DatabaseKitGRDB.Field<Note, Int> {
+    public static var order: DatabaseKit.Field<Note, Int> {
         .init(key: "a_sortOrder")
     }
 
     /// The `kind` field, for the expression form of the queries.
-    public static var kind: DatabaseKitGRDB.Field<Note, Kind> {
+    public static var kind: DatabaseKit.Field<Note, Kind> {
         .init(key: "a_kind")
     }
 
     /// The `start` field, for the expression form of the queries.
-    public static var start: DatabaseKitGRDB.Field<Note, BarBeatPosition?> {
+    public static var start: DatabaseKit.Field<Note, BarBeatPosition?> {
         .init(key: "a_start")
     }
 
     /// The `cue` field, for the expression form of the queries.
-    public static var cue: DatabaseKitGRDB.Field<Note, Cue?> {
+    public static var cue: DatabaseKit.Field<Note, Cue?> {
         .init(key: "r_cue")
     }
 
     /// The `tags` field, for the expression form of the queries.
-    public static var tags: DatabaseKitGRDB.Field<Note, [Tag]> {
+    public static var tags: DatabaseKit.Field<Note, [Tag]> {
         .init(key: "r_tags")
     }
 
     /// The `links` field, for the expression form of the queries.
-    public static var links: DatabaseKitGRDB.Field<Note, [Link]> {
+    public static var links: DatabaseKit.Field<Note, [Link]> {
         .init(key: "r_links")
     }
 
     /// The `position` field, for the expression form of the queries.
-    public static var position: DatabaseKitGRDB.Field<Note, AssetLink?> {
+    public static var position: DatabaseKit.Field<Note, AssetLink?> {
         .init(key: "r_position")
     }
 }

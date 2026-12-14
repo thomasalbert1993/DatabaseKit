@@ -53,8 +53,8 @@ extension DatabaseValue {
         if let date = value as? Date {
             return date.timeIntervalSince1970.databaseValue
         }
-        if let entity = value as? any DatabaseObject {
-            return entity.databaseIdentity
+        if let entity = value as? any IdentifiableDatabaseObject {
+            return storage(entity.id)
         }
         if let convertible = value as? any DatabaseValueConvertible {
             return convertible.databaseValue

@@ -149,7 +149,7 @@ struct HierarchyTests {
 
     @Test("generic code over the root sees the sub-entity through the root's types")
     func genericCode() throws {
-        func names<T: DatabaseObject>(_ type: T.Type, in context: DatabaseContext<T.Schema>) throws -> Int {
+        func names<T: DatabaseObject & NSManagedObject>(_ type: T.Type, in context: DatabaseContext<T.Schema>) throws -> Int {
             try T.fetch(matching: [], in: context).count
         }
         let database = try makeDatabase()

@@ -11,7 +11,7 @@ import DatabaseKitCoreDataTestSupport
 /// │   └── HierarchyLens (final)      a_mount, r_brand → HierarchyBrand
 /// └── HierarchyBrand (final)         a_label
 /// ```
-enum HierarchySchema: DatabaseSchema {
+enum HierarchySchema: CoreDataSchema {
 
     nonisolated(unsafe) static let model: NSManagedObjectModel = makeModel()
 

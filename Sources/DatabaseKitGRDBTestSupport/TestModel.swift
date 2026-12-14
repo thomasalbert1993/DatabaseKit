@@ -7,8 +7,8 @@ import DatabaseKitGRDB
 /// `TestItem` keeps plain attribute names and the default `id` key; `TestFolder` uses the
 /// `a_` / `r_` storage prefixes and `a_id`, the way a prefixed model would.
 ///
-public enum TestSchema: DatabaseSchema {
-    public static let entities: [any DatabaseObject.Type] = [TestFolder.self, TestItem.self]
+public enum TestSchema: GRDBSchema {
+    public static let entities: [DatabaseEntity.Type] = [TestFolder.self, TestItem.self]
 }
 
 //-------------------
@@ -17,7 +17,7 @@ public enum TestSchema: DatabaseSchema {
 
 /// A test entity with plain attribute names and the default `id` key.
 @Entity
-public final class TestItem: DatabaseEntity, DatabaseObject {
+public final class TestItem: DatabaseEntity, IdentifiableDatabaseObject {
 
     public typealias Schema = TestSchema
 
@@ -110,7 +110,7 @@ extension TestItem: Comparable {
 
 /// A test entity with `a_` / `r_` storage prefixes and `a_id` as identifier.
 @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
-public final class TestFolder: DatabaseEntity, DatabaseObject {
+public final class TestFolder: DatabaseEntity, IdentifiableDatabaseObject {
 
     public typealias Schema = TestSchema
 

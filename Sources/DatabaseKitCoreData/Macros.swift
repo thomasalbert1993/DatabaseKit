@@ -56,16 +56,6 @@ import CoreData
 @attached(member, names: named(Query), named(Sort), named(AttributeAssignment), named(Assignment), named(Columns), named(StoredValues), named(stored), named(Faker), named(FakeAssignment), arbitrary)
 public macro Entity(attributePrefix: String = "", relationshipPrefix: String = "", generatesAccessors: Bool = true, storageAccess: StorageAccess = .internal, parent: NSManagedObject.Type? = nil) = #externalMacro(module: "DatabaseKitCoreDataMacrosPlugin", type: "EntityMacro")
 
-/// The access of the `@NSManaged` storage `@Entity` writes.
-public enum StorageAccess: Sendable {
-
-    /// The class's own access, the default: the storage names stay usable anywhere in the module.
-    case `internal`
-
-    /// Private to the class body: only the generated members read the storage.
-    case `private`
-}
-
 /// Leaves a storage property out of what `@Entity` generates: no query, no field, no sort, no accessor.
 ///
 /// ```swift

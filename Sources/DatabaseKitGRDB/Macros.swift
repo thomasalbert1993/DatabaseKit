@@ -210,22 +210,22 @@ public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, a
 /// targets' column.
 ///
 @attached(accessor)
-public macro Relationship<Root: DatabaseObject, Value>(_ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: DatabaseEntity & IdentifiableDatabaseObject, Value>(_ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read in order. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: DatabaseObject, Value>(_ order: RelationshipOrder, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: DatabaseEntity & IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read unfiltered. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: DatabaseObject, Value>(_ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: DatabaseEntity & IdentifiableDatabaseObject, Value>(_ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read in order and unfiltered. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: DatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: DatabaseEntity & IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table (GRDB's own; Core Data read the model).
 ///
@@ -260,7 +260,7 @@ public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilt
 /// Declares a many-to-many relationship by a join table, its targets ordered by their columns
 /// in SQL. See `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship<Target: DatabaseObject>(_ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Target: DatabaseEntity & IdentifiableDatabaseObject>(_ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitGRDBMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-one relationship read through a property of its target: the column holds the key
 /// path's root, the property exposes what the root's property holds, cast to its type.

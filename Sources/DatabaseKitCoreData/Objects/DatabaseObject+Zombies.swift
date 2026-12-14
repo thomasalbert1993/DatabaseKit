@@ -1,6 +1,6 @@
 import CoreData
 
-extension DatabaseObject {
+extension DatabaseObject where Self: NSManagedObject {
 
     /// Whether the object was deleted or detached from its context — the state a batch delete in
     /// another context leaves behind.
@@ -16,26 +16,5 @@ extension DatabaseObject {
             didAccessValue(forKey: nil)
         }
         return isDeleted || managedObjectContext == nil
-    }
-
-    /// The object, or `nil` when it is a zombie.
-    public var nilIfZombie: Self? {
-        isZombie ? nil : self
-    }
-}
-
-extension Array where Element: DatabaseObject {
-
-    /// The objects that are not zombies.
-    public func removingZombies() -> [Element] {
-        filter { !$0.isZombie }
-    }
-}
-
-extension Set where Element: DatabaseObject {
-
-    /// The objects that are not zombies.
-    public func removingZombies() -> [Element] {
-        filter { !$0.isZombie }
     }
 }

@@ -27,7 +27,7 @@ public struct DatabaseContext<Schema: DatabaseSchema> {
     ///
     /// - Parameter db: The connection, valid for the caller's work only.
     /// - Parameter readOnly: Whether the work is a read: a change then traps.
-    public init(unsafe db: GRDB.Database, readOnly: Bool = false) {
+    public init(unsafe db: GRDB.Database, readOnly: Bool = false) where Schema: GRDBSchema {
         self.init(graph: EntityGraph(db: db, registry: EntityRegistry.registry(for: Schema.self), readOnly: readOnly, logger: nil), database: nil)
     }
 
@@ -62,7 +62,7 @@ public struct DatabaseContext<Schema: DatabaseSchema> {
     }
 
     /// Marks an object of the schema for deletion.
-    public func delete<T: DatabaseObject>(_ object: T) where T.Schema == Schema {
+    public func delete<T: DatabaseEntity & IdentifiableDatabaseObject>(_ object: T) where T.Schema == Schema {
         graph.delete(object)
     }
 

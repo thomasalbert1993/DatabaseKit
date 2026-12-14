@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-extension DatabaseObject {
+extension IdentifiableDatabaseObject where Self: DatabaseEntity {
 
     /// Deletes every object matching the query: the loaded ones through the context's graph (what
     /// goes with them too), the others by one `DELETE`.

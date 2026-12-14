@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 import DatabaseKitCoreData
 
-extension Database {
+extension Database where Schema: CoreDataSchema {
 
     /// A database on an ephemeral store, not yet set up. Each call opens an independent store.
     ///

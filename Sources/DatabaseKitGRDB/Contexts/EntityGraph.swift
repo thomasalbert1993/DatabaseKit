@@ -60,26 +60,33 @@ public final class EntityGraph {
     ///
     /// - Returns: The entity, `nil` when the row doesn't exist, isn't of the type (another
     ///   sub-entity's) or the entity was deleted in this work.
-    public func object<E: DatabaseObject>(
+    public func object<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         id: E.ID
     ) throws -> E? {
-        let key = ObjectKey(table: E.tableName, id: id.databaseValue)
+        try object(table: E.tableName, id: DatabaseValue.storage(id)) as? E
+    }
+
+    /// The entity of a table holding an identifier, whatever its class in the table's hierarchy:
+    /// the identity map's, or the row's. `nil` when the row doesn't exist or the entity was
+    /// deleted in this work.
+    public func object(table: String, id: DatabaseValue) throws -> DatabaseEntity? {
+        let key = ObjectKey(table: table, id: id)
         if let known = objects[key] {
-            return known.isDeleted ? nil : known as? E
+            return known.isDeleted ? nil : known
         }
         let db = try self.db
-        let idKey = registry.idKey(ofTable: E.tableName)
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM \(E.tableName.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) = ?", arguments: [id]) else {
+        let idKey = registry.idKey(ofTable: table)
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) = ?", arguments: [id]) else {
             return nil
         }
-        return try register(row: row, table: E.tableName) as? E
+        return try register(row: row, table: table)
     }
 
     /// The entities of a type the rows of a query describe, each resolved through the identity
     /// map: a loaded object is returned as it is, the deleted left out, a row of another type
     /// (another sub-entity's) left out too. The pending changes are written first.
-    public func objects<E: DatabaseObject>(
+    public func objects<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         sql: String,
         arguments: StatementArguments = StatementArguments()
@@ -89,7 +96,7 @@ public final class EntityGraph {
     }
 
     /// The entity of a type a row describes, resolved through the identity map.
-    public func object<E: DatabaseObject>(
+    public func object<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         row: Row
     ) throws -> E? {
@@ -103,7 +110,7 @@ public final class EntityGraph {
 
     /// Resolves an entity for a getter, which can't throw: a failure is kept and thrown when the
     /// work returns.
-    public func toOne<E: DatabaseObject>(
+    public func toOne<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         id: E.ID?
     ) -> E? {
@@ -121,7 +128,7 @@ public final class EntityGraph {
     /// The targets of a to-many relationship of an owner, their identifiers read once per work,
     /// the rows not loaded yet read in one query (not one per target). A failure is kept and
     /// thrown when the work returns.
-    public func toMany<Owner: DatabaseObject, Target: DatabaseObject>(
+    public func toMany<Owner: DatabaseEntity & IdentifiableDatabaseObject, Target: DatabaseEntity & IdentifiableDatabaseObject>(
         _ relation: ToManyRelation<Owner, Target>,
         of owner: Owner
     ) -> [Target] {
@@ -146,7 +153,7 @@ public final class EntityGraph {
 
     /// Writes the targets of a many-to-many relationship (its join table replaced); a relationship
     /// by foreign key is written through the targets' to-one.
-    public func setToMany<Owner: DatabaseObject, Target: DatabaseObject>(
+    public func setToMany<Owner: DatabaseEntity & IdentifiableDatabaseObject, Target: DatabaseEntity & IdentifiableDatabaseObject>(
         _ relation: ToManyRelation<Owner, Target>,
         of owner: Owner,
         targets: [Target]
@@ -192,19 +199,19 @@ public final class EntityGraph {
 
     /// A new object of a type with an identifier, every other column at its default, inserted
     /// when the work returns (or before the next query).
-    public func insert<E: DatabaseObject>(
+    public func insert<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         id: E.ID
     ) -> E {
         precondition(!isReadOnly, "A read context can't insert \(E.self) '\(id)'")
-        let key = ObjectKey(table: E.tableName, id: id.databaseValue)
+        let key = ObjectKey(table: E.tableName, id: DatabaseValue.storage(id))
         precondition(objects[key] == nil, "\(E.self) '\(id)' is already loaded")
         let entity = E(graph: self)
         entity.setStorageValue(id, forKey: E.idKey)
         if let typeColumn = E.typeColumn {
             entity.setStorageValue(E.typeValue, forKey: typeColumn)
         }
-        entity.identityKey = id.databaseValue
+        entity.identityKey = DatabaseValue.storage(id)
         entity.isDirty = false
         objects[key] = entity
         pending.append(entity)
@@ -222,7 +229,7 @@ public final class EntityGraph {
         entity.cascadeDeletion()
         entity.isDeleted = true
         noteChange(of: entity)
-        if let type = type(of: entity) as? any DatabaseObject.Type {
+        if let type = type(of: entity) as? DatabaseEntity.Type {
             forgetRelations(ofTable: type.tableName)
         }
     }
@@ -270,7 +277,7 @@ public final class EntityGraph {
         if !pending.contains(where: { $0 === entity }) {
             pending.append(entity)
         }
-        if let type = type(of: entity) as? any DatabaseObject.Type {
+        if let type = type(of: entity) as? DatabaseEntity.Type {
             forgetRelations(ofTable: type.tableName)
         }
     }
@@ -411,7 +418,7 @@ public final class EntityGraph {
 
     /// Loads the rows of some identifiers that aren't in the identity map, by chunks: one query
     /// for the lot instead of one per row. A failure is kept for the work's return.
-    private func loadMissing<E: DatabaseObject>(
+    private func loadMissing<E: DatabaseEntity & IdentifiableDatabaseObject>(
         _ type: E.Type,
         ids: [DatabaseValue]
     ) {
@@ -438,14 +445,14 @@ public final class EntityGraph {
     }
 
     private func key(of entity: DatabaseEntity) -> ObjectKey? {
-        guard let type = type(of: entity) as? any DatabaseObject.Type else {
+        guard let type = type(of: entity) as? DatabaseEntity.Type else {
             return nil
         }
         return ObjectKey(table: type.tableName, id: entity.identityKey)
     }
 
     private func rank(of entity: DatabaseEntity) -> Int {
-        guard let type = type(of: entity) as? any DatabaseObject.Type else {
+        guard let type = type(of: entity) as? DatabaseEntity.Type else {
             return Int.max
         }
         return registry.rank(ofTable: type.tableName)
@@ -456,7 +463,7 @@ public final class EntityGraph {
     }
 
     private func persistInsert(_ entity: DatabaseEntity, in db: GRDB.Database) throws {
-        guard let type = type(of: entity) as? any DatabaseObject.Type else {
+        guard let type = type(of: entity) as? DatabaseEntity.Type else {
             return
         }
         var values: [String: DatabaseValue] = [:]
@@ -474,7 +481,7 @@ public final class EntityGraph {
     }
 
     private func persistUpdateIfChanged(_ entity: DatabaseEntity, in db: GRDB.Database) throws -> Bool {
-        guard entity.hasStorageChanges, let type = type(of: entity) as? any DatabaseObject.Type else {
+        guard entity.hasStorageChanges, let type = type(of: entity) as? DatabaseEntity.Type else {
             return false
         }
         var values: [String: DatabaseValue] = [:]
@@ -494,7 +501,7 @@ public final class EntityGraph {
     }
 
     private func persistDelete(_ entity: DatabaseEntity, in db: GRDB.Database) throws {
-        guard let type = type(of: entity) as? any DatabaseObject.Type else {
+        guard let type = type(of: entity) as? DatabaseEntity.Type else {
             return
         }
         let idKey = registry.idKey(ofTable: type.tableName)

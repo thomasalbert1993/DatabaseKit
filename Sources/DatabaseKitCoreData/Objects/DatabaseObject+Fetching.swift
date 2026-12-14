@@ -1,6 +1,6 @@
 import CoreData
 
-extension DatabaseObject {
+extension DatabaseObject where Self: NSManagedObject {
 
     //-------------------
     // MARK: Requests

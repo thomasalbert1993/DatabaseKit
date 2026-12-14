@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 import DatabaseKitGRDB
 
-extension Database {
+extension Database where Schema: GRDBSchema {
 
     /// A database on an in-memory store, not yet set up. Each call opens an independent store.
     public static func ephemeral(

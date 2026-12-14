@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-extension DatabaseObject {
+extension IdentifiableDatabaseObject where Self: DatabaseEntity {
 
     //-------------------
     // MARK: SQL

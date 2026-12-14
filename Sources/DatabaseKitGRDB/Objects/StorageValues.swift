@@ -55,7 +55,7 @@ public enum StorageValues {
         guard let value, !(value is NSNull) else {
             return nil
         }
-        if let entity = value as? any DatabaseObject {
+        if let entity = value as? any IdentifiableDatabaseObject {
             return entity.id as? ID
         }
         return value as? ID
@@ -63,7 +63,7 @@ public enum StorageValues {
 
     /// The entities a to-many assignment carries.
     @inlinable
-    public static func entities<T: DatabaseObject>(_ value: Any?) -> [T] {
+    public static func entities<T: DatabaseEntity & IdentifiableDatabaseObject>(_ value: Any?) -> [T] {
         if let array = value as? [T] {
             return array
         }

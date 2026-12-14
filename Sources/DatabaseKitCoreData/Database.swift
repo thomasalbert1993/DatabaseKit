@@ -35,7 +35,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         Notification.Name("DatabaseKitCoreData.Database.didClear")
     }
 
-    public init(configuration: DatabaseConfiguration) {
+    public init(configuration: DatabaseConfiguration) where Schema: CoreDataSchema {
         self.configuration = configuration
         self.persistentContainer = NSPersistentContainer(name: configuration.name, managedObjectModel: Schema.model)
 

@@ -1,6 +1,6 @@
 import CoreData
 
-extension DatabaseObject {
+extension DatabaseObject where Self: NSManagedObject {
 
     /// Deletes every object matching the query with a batch request, and merges the deletions
     /// into the context and the view context.

@@ -33,9 +33,17 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         Notification.Name("DatabaseKitGRDB.Database.didClear")
     }
 
+    /// The schema's migrations, registered on every store opened.
+    private let registerMigrations: @Sendable (inout DatabaseMigrator) -> Void
+
+    /// The schema's entities, read by the contexts' graphs.
+    let registry: EntityRegistry
+
     /// Creates a database, not opened yet: `setup()` opens the store.
-    public init(configuration: DatabaseConfiguration) {
+    public init(configuration: DatabaseConfiguration) where Schema: GRDBSchema {
         self.configuration = configuration
+        self.registerMigrations = { migrator in Schema.migrate(&migrator) }
+        self.registry = EntityRegistry.registry(for: Schema.self)
     }
 
 
@@ -183,7 +191,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
             } else {
                 try writer.erase()
                 var migrator = DatabaseMigrator()
-                Schema.migrate(&migrator)
+                registerMigrations(&migrator)
                 try migrator.migrate(writer)
             }
             state.epoch += 1
@@ -217,7 +225,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
 
     private func openStore() throws -> any DatabaseWriter {
         var migrator = DatabaseMigrator()
-        Schema.migrate(&migrator)
+        registerMigrations(&migrator)
         var grdbConfiguration = Configuration()
         grdbConfiguration.prepareDatabase { db in
             db.add(function: Self.regexpFunction)
@@ -263,7 +271,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
     }
 
     private func runWrite<T>(_ task: (DatabaseContext<Schema>) throws -> T, on db: GRDB.Database) throws -> T {
-        let graph = EntityGraph(db: db, registry: EntityRegistry.registry(for: Schema.self), readOnly: false, logger: configuration.logger)
+        let graph = EntityGraph(db: db, registry: registry, readOnly: false, logger: configuration.logger)
         defer { graph.invalidate() }
         let context = DatabaseContext(graph: graph, database: self)
         let result = try task(context)
@@ -277,7 +285,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
     }
 
     private func runRead<T>(_ task: (DatabaseContext<Schema>) throws -> T, on db: GRDB.Database) throws -> T {
-        let graph = EntityGraph(db: db, registry: EntityRegistry.registry(for: Schema.self), readOnly: true, logger: configuration.logger)
+        let graph = EntityGraph(db: db, registry: registry, readOnly: true, logger: configuration.logger)
         defer { graph.invalidate() }
         let context = DatabaseContext(graph: graph, database: self)
         let result = try task(context)

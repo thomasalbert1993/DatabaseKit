@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-extension DatabaseObject {
+extension IdentifiableDatabaseObject where Self: DatabaseEntity {
 
     /// The object with the identifier.
     ///
@@ -96,7 +96,7 @@ extension DatabaseObject {
     /// The object holding the identifier anywhere in the entity's hierarchy, the root's
     /// sub-entities included.
     private static func objectInHierarchy(id: ID, in context: DatabaseContext<Schema>) throws -> DatabaseEntity? {
-        try context.graph.object(RootEntity.self, id: id as! RootEntity.ID)
+        try context.graph.object(table: tableName, id: DatabaseValue.storage(id))
     }
 
     private static func insert(id: ID, in context: DatabaseContext<Schema>) throws -> Self {

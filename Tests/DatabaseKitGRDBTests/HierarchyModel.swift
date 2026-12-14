@@ -11,14 +11,14 @@ import DatabaseKitGRDB
 /// └── HierarchyBrand (final)                       a_label, lenses (inverse of r_brand)
 /// HierarchyMemo                                    a_id, a_text, a_deletedAt (soft-deleted by date)
 /// ```
-enum HierarchySchema: DatabaseSchema {
-    static let entities: [any DatabaseObject.Type] = [HierarchyAsset.self, HierarchyDynamicAsset.self, HierarchyBrand.self, HierarchyLens.self, HierarchyMemo.self]
+enum HierarchySchema: GRDBSchema {
+    static let entities: [DatabaseEntity.Type] = [HierarchyAsset.self, HierarchyDynamicAsset.self, HierarchyBrand.self, HierarchyLens.self, HierarchyMemo.self]
 }
 
 /// The abstract root: a non-final entity, its generated types are classes. Soft-deletable and
 /// relationship-filtering, which its sub-entities inherit.
 @Entity(attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
-class HierarchyAsset: DatabaseEntity, DatabaseObject, SoftDeletable, RelationshipFiltering {
+class HierarchyAsset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable, RelationshipFiltering {
 
     typealias Schema = HierarchySchema
 
@@ -71,7 +71,7 @@ final class HierarchyBrand: HierarchyAsset {
 
 /// An entity outside the hierarchy, soft-deleted by date.
 @Entity(attributePrefix: "a_")
-final class HierarchyMemo: DatabaseEntity, DatabaseObject, SoftDeletable {
+final class HierarchyMemo: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable {
 
     typealias Schema = HierarchySchema
 

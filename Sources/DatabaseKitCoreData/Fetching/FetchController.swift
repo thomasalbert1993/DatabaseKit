@@ -15,7 +15,7 @@ import CoreData
 /// change of its row, background merges included.
 ///
 @MainActor
-public final class FetchController<T: DatabaseObject>: NSObject, NSFetchedResultsControllerDelegate {
+public final class FetchController<T: DatabaseObject & NSManagedObject>: NSObject, NSFetchedResultsControllerDelegate {
 
     /// The fetch request.
     public let request: NSFetchRequest<T>

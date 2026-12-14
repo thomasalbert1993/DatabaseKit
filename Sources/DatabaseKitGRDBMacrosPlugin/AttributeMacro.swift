@@ -33,7 +33,7 @@ enum StorageExpansion {
 
     /// The call telling an `AccessObserving` entity its column `name` is read.
     static func willAccess(_ name: String) -> String {
-        "DatabaseKitGRDB.StoredAccessor.willAccess(self, \\Columns.Type.\(name))"
+        "DatabaseKit.StoredAccessor.willAccess(self, \\Columns.Type.\(name))"
     }
 
     /// The name of the record property of a class: `record` on a root, `<name>Record` on a
@@ -86,26 +86,26 @@ enum StorageExpansion {
             // conformances (overload resolution)
             let targets = "self.graph.toMany(\(className).\(relationProperty(annotation.domainName)), of: self)"
             if annotation.isSorted {
-                read = "DatabaseKitGRDB.StoredAccessor.readSorted\(annotation.isUnfiltered ? "Unfiltered" : "")(\(targets))"
+                read = "DatabaseKit.StoredAccessor.readSorted\(annotation.isUnfiltered ? "Unfiltered" : "")(\(targets))"
             }
             else if annotation.isUnfiltered {
-                read = "DatabaseKitGRDB.StoredAccessor.readUnfiltered(\(targets))"
+                read = "DatabaseKit.StoredAccessor.readUnfiltered(\(targets))"
             }
             else {
-                read = "DatabaseKitGRDB.StoredAccessor.read(\(targets))"
+                read = "DatabaseKit.StoredAccessor.read(\(targets))"
             }
             write = "try? self.graph.setToMany(\(className).\(relationProperty(annotation.domainName)), of: self, targets: newValue)"
         }
         else if role == .relationship {
             let target = annotation.relationshipTarget ?? ""
             let object = "self.graph.toOne(\(target).self, id: \(storage))"
-            read = annotation.isUnfiltered ? "DatabaseKitGRDB.StoredAccessor.readUnfiltered(\(object))" : "DatabaseKitGRDB.StoredAccessor.read(\(object))"
-            write = "\(storage) = DatabaseKitGRDB.StoredAccessor.write(newValue)"
+            read = annotation.isUnfiltered ? "DatabaseKit.StoredAccessor.readUnfiltered(\(object))" : "DatabaseKit.StoredAccessor.read(\(object))"
+            write = "\(storage) = DatabaseKit.StoredAccessor.write(newValue)"
         }
         else {
-            read = annotation.defaultValue.map { "DatabaseKitGRDB.StoredAccessor.read(\(storage), default: \($0))" }
-                ?? "DatabaseKitGRDB.StoredAccessor.read(\(storage))"
-            write = "\(storage) = DatabaseKitGRDB.StoredAccessor.write(newValue)"
+            read = annotation.defaultValue.map { "DatabaseKit.StoredAccessor.read(\(storage), default: \($0))" }
+                ?? "DatabaseKit.StoredAccessor.read(\(storage))"
+            write = "\(storage) = DatabaseKit.StoredAccessor.write(newValue)"
         }
         // An `AccessObserving` entity is told of the read, picked by overload resolution too;
         // a hand-written `Columns` may lack the column.
@@ -117,7 +117,7 @@ enum StorageExpansion {
             // The targets typed, the filter is picked from the root's conformances; their
             // property is then read and cast to the exposed type.
             statements.append("let targets: \(targetsType) = \(read)")
-            statements.append("return DatabaseKitGRDB.StoredAccessor.read(targets, through: \(keyPath))")
+            statements.append("return DatabaseKit.StoredAccessor.read(targets, through: \(keyPath))")
             write = ""
         }
         else {

@@ -22,7 +22,7 @@ final class StoredMacroTests: XCTestCase {
                 /// Whether the note is pinned.
                 var isPinned: Bool {
                     get {
-                        DatabaseKitCoreData.StoredAccessor.read(self.a_pinned)
+                        DatabaseKit.StoredAccessor.read(self.a_pinned)
                     }
                 }
             }
@@ -45,10 +45,10 @@ final class StoredMacroTests: XCTestCase {
                 @NSManaged var a_kind: String
                 var kind: Kind {
                     get {
-                        DatabaseKitCoreData.StoredAccessor.read(self.a_kind, default: Kind.note)
+                        DatabaseKit.StoredAccessor.read(self.a_kind, default: Kind.note)
                     }
                     set {
-                        self.a_kind = DatabaseKitCoreData.StoredAccessor.write(newValue)
+                        self.a_kind = DatabaseKit.StoredAccessor.write(newValue)
                     }
                 }
             }

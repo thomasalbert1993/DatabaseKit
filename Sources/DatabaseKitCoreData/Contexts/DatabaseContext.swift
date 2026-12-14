@@ -22,8 +22,11 @@ public struct DatabaseContext<Schema: DatabaseSchema>: Sendable, Equatable {
     /// model is the schema's.
     public init(unsafe nsContext: NSManagedObjectContext) {
         assert(
-            nsContext.persistentStoreCoordinator?.managedObjectModel === Schema.model
-                || nsContext.parent?.persistentStoreCoordinator?.managedObjectModel === Schema.model,
+            {
+                guard let schema = Schema.self as? any CoreDataSchema.Type else { return true }
+                return nsContext.persistentStoreCoordinator?.managedObjectModel === schema.model
+                    || nsContext.parent?.persistentStoreCoordinator?.managedObjectModel === schema.model
+            }(),
             "The context's model is not \(Schema.self)'s"
         )
         self.init(nsContext)
@@ -96,13 +99,13 @@ public struct DatabaseContext<Schema: DatabaseSchema>: Sendable, Equatable {
     }
 
     /// Marks an object of the schema for deletion.
-    public func delete<T: DatabaseObject>(_ object: T) where T.Schema == Schema {
+    public func delete<T: DatabaseObject & NSManagedObject>(_ object: T) where T.Schema == Schema {
         nonisolated(unsafe) let object = object // used on the context's queue, the object's own
         nsContext.performAndWait { nsContext.delete(object) }
     }
 
     /// Runs a fetch request of the schema.
-    public func fetch<T: DatabaseObject>(_ request: NSFetchRequest<T>) throws -> [T] where T.Schema == Schema {
+    public func fetch<T: DatabaseObject & NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] where T.Schema == Schema {
         try nsContext.performAndWait { try nsContext.fetch(request) }
     }
 

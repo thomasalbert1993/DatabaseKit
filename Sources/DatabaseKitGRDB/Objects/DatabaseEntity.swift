@@ -48,6 +48,55 @@ open class DatabaseEntity: Hashable {
         graph.noteChange(of: self)
     }
 
+    /// Wraps a row read from the table: the record of every class of the hierarchy decoded.
+    /// Overridden by the generated code.
+    public required init(row: Row, graph: EntityGraph) throws {
+        self.graph = graph
+        self.isInserted = false
+    }
+
+    /// A new object with every column at its default, to be inserted. Overridden by the generated
+    /// code.
+    public required init(graph: EntityGraph) {
+        self.graph = graph
+        self.isInserted = true
+    }
+
+
+    //--------------------
+    // MARK: Entity
+    //--------------------
+
+    /// The column storing the identifier, `"id"` by default. `@Entity` overrides it with the `id`
+    /// attribute's storage name.
+    open class var idKey: String { "id" }
+
+    /// The table the entity's rows are stored in: the root's, by convention the root's class name.
+    open class var tableName: String { String(describing: self) }
+
+    /// The column telling the entities of a hierarchy apart (`@Entity(typeColumn:)` on the root),
+    /// `nil` for an entity without sub-entities.
+    open class var typeColumn: String? { nil }
+
+    /// The value of `typeColumn` for the entity's rows, the class name by default.
+    open class var typeValue: String { String(describing: self) }
+
+    /// The parent entity of a sub-entity, `nil` for a root.
+    open class var parentEntityType: DatabaseEntity.Type? { nil }
+
+    /// Whether the entity is abstract: only its sub-entities have objects.
+    open class var isAbstract: Bool { false }
+
+    /// The columns the class declares itself, its parent's apart, for the schema.
+    open class var ownColumnDefinitions: [ColumnDefinition] { [] }
+
+    /// The join tables of the class's many-to-many relationships, for the schema.
+    open class var joinTableDefinitions: [JoinTableDefinition] { [] }
+
+    /// The to-many relationships of the class, by the storage key of their property (`r_tags`),
+    /// the parent's included: what a query on a collection renders through. `@Entity` overrides it.
+    open class var toManyRelations: [String: any AnyToManyRelation] { [:] }
+
 
     //--------------------
     // MARK: Storage hooks

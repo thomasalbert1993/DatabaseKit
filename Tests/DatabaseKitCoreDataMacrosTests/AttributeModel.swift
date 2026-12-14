@@ -3,7 +3,7 @@ import DatabaseKitCoreData
 import DatabaseKitCoreData
 
 /// A schema whose entities declare their storage with `@Attribute` and `@Relationship` only.
-enum AttributeSchema: DatabaseSchema {
+enum AttributeSchema: CoreDataSchema {
 
     nonisolated(unsafe) static let model: NSManagedObjectModel = makeModel()
 

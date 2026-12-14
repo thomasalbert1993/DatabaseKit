@@ -5,7 +5,7 @@ import GRDB
 /// table (the inverse of their to-one), or by a join table. `@Entity` declares one per
 /// `@Relationship var tags: [Tag]`, from its `inverse:` or `join:` argument; the graph reads the
 /// targets' identifiers through it, and the queries render their `CollectionMatch` with it.
-public struct ToManyRelation<Owner: DatabaseObject, Target: DatabaseObject>: Sendable {
+public struct ToManyRelation<Owner: DatabaseEntity & IdentifiableDatabaseObject, Target: DatabaseEntity & IdentifiableDatabaseObject>: Sendable {
 
     /// How the targets are found.
     public enum Kind: Sendable {
@@ -95,7 +95,7 @@ public struct ToManyRelation<Owner: DatabaseObject, Target: DatabaseObject>: Sen
     /// - Parameter ownerReference: The SQL naming the owner's identifier (`"note"."id"`).
     /// - Parameter condition: The condition on the targets, `nil` for all of them.
     /// - Parameter selection: What is selected, `1` or `COUNT(*)`.
-    func targetsSubquery(
+    public func targetsSubquery(
         ownerReference: String,
         condition: SQLFragment?,
         selecting selection: String,

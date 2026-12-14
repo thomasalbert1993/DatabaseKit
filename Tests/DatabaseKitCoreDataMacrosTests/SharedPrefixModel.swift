@@ -4,7 +4,7 @@ import DatabaseKitCoreDataTestSupport
 
 /// A schema shaped like Crewmate's: one `cd_` prefix for attributes and relationships,
 /// transformables, an app base class that is not an entity, a hierarchy and soft deletion.
-enum SharedPrefixSchema: DatabaseSchema {
+enum SharedPrefixSchema: CoreDataSchema {
 
     nonisolated(unsafe) static let model: NSManagedObjectModel = makeModel()
 

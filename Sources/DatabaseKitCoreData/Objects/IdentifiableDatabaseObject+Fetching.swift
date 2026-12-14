@@ -1,6 +1,6 @@
 @preconcurrency import CoreData // the contexts run the closures on their queue; Core Data is not annotated for Sendable yet
 
-extension IdentifiableDatabaseObject {
+extension IdentifiableDatabaseObject where Self: NSManagedObject {
 
     /// The object with the identifier.
     ///

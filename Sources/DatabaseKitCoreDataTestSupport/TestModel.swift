@@ -7,7 +7,7 @@ import DatabaseKitCoreData
 /// `TestItem` keeps plain attribute names and the default `id` key; `TestFolder` uses the
 /// `a_` / `r_` storage prefixes and `a_id`, the way a prefixed model would.
 ///
-public enum TestSchema: DatabaseSchema {
+public enum TestSchema: CoreDataSchema {
 
     nonisolated(unsafe) public static let model: NSManagedObjectModel = makeModel()
 

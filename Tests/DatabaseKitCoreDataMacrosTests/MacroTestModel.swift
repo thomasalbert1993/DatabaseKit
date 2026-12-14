@@ -3,7 +3,7 @@ import DatabaseKitCoreData
 import DatabaseKitCoreDataTestSupport
 
 /// A schema whose entities are declared with the macros, to check the generated members end to end.
-enum MacroSchema: DatabaseSchema {
+enum MacroSchema: CoreDataSchema {
 
     nonisolated(unsafe) static let model: NSManagedObjectModel = makeModel()
 

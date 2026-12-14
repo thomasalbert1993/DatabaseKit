@@ -24,10 +24,10 @@ public struct StoredMacro: AccessorMacro {
         let storage = "self.\(annotation.storageName)"
         let read: String
         if let defaultValue = annotation.defaultValue {
-            read = "DatabaseKitCoreData.StoredAccessor.read(\(storage), default: \(defaultValue))"
+            read = "DatabaseKit.StoredAccessor.read(\(storage), default: \(defaultValue))"
         }
         else {
-            read = "DatabaseKitCoreData.StoredAccessor.read(\(storage))"
+            read = "DatabaseKit.StoredAccessor.read(\(storage))"
         }
 
         var accessors: [AccessorDeclSyntax] = [
@@ -41,7 +41,7 @@ public struct StoredMacro: AccessorMacro {
             accessors.append(
                 """
                 set {
-                    \(raw: storage) = DatabaseKitCoreData.StoredAccessor.write(newValue)
+                    \(raw: storage) = DatabaseKit.StoredAccessor.write(newValue)
                 }
                 """
             )
