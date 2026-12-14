@@ -1,0 +1,59 @@
+# Changelog
+
+## 2.0.0 — 2026-12-14
+
+AmphoraKit and GRDBKit merge into **DatabaseKit**: one core, two engines.
+
+### Products
+
+- `DatabaseKit`: the core — protocols, the typed query tree, conversions, the macros.
+- `DatabaseKitCoreData`: AmphoraKit's runtime. Re-exports `DatabaseKit` and `CoreData`.
+- `DatabaseKitGRDB`: GRDBKit's runtime, over GRDB 7. Re-exports `DatabaseKit` and `GRDB`.
+- `DatabaseKitCoreDataTestSupport`, `DatabaseKitGRDBTestSupport`.
+
+### Migrating from AmphoraKit 1.x
+
+- `import AmphoraKit` → `import DatabaseKitCoreData`. The `AmphoraKitMacros` product is gone.
+- A schema conforms to `CoreDataSchema` (the model) instead of `DatabaseSchema`, now a marker.
+- `DatabaseObject` has no base class: an extension or a generic reaching `NSManagedObject` members
+  constrains itself, `extension DatabaseObject where Self: NSManagedObject`.
+- `@Entity(store: .coreData, …)` names the engine; without it the macro expands for both engines in
+  `#if canImport(DatabaseKitGRDB)` blocks, which a target linking both engines can't use.
+- `@Entity` generates `idKey` from an `id` attribute declared with `@Attribute` when the class
+  declares none.
+- The generated `Query` of a to-one builds `.relation("r_cue", Cue.self, query.expression)`; the
+  rendered predicate formats are unchanged.
+- `Match.Comparison` and `Match.TextOperator` are `MatchComparison` and `MatchTextOperator`, shared
+  by every `Match`.
+- `@Relationship(inverse:)`, `join:`, `orderedBy:`, `table:`, `typeColumn:`, `typeValue:` and
+  `abstract:` are accepted; Core Data reads the model and ignores them, `orderedBy:` apart, which
+  sorts the set in memory.
+
+### Migrating from GRDBKit
+
+- `import GRDBKit` → `import DatabaseKitGRDB`; `GRDBKIT_RECORD_FIXTURES` → `DATABASEKIT_RECORD_FIXTURES`;
+  the regular expression function is `DATABASEKIT_REGEXP`.
+- An entity conforms to `IdentifiableDatabaseObject` (`DatabaseEntity, IdentifiableDatabaseObject`);
+  a schema to `GRDBSchema`, listing `[DatabaseEntity.Type]`.
+- A storage needs a prefix or an explicit name: `@Entity` generates one property per column, named
+  as the storage, forwarding to the record (what the accessors read); an unprefixed column would
+  clash with its accessor.
+- `@Stored` names the storage (`\Note.a_kind`); on an entity declared `store: .grdb`, a column of a
+  hand-written record (`\Note.Record.a_kind`).
+- The entity members the graph reads (`tableName`, `typeColumn`, `typeValue`, `parentEntityType`,
+  `isAbstract`, `ownColumnDefinitions`, `joinTableDefinitions`, `toManyRelations`) are class members
+  of `DatabaseEntity`, overridden by the generated code.
+- A to-many assignment carries a `Set`, like Core Data's.
+- `DatabaseKitGRDB` declares `DatabaseError` and `Column` as the core's, shadowing GRDB's.
+
+### Both
+
+- The query tree is one (`QueryExpression`, `QueryNode`, `MatchKind`, `CollectionKind`); each
+  engine renders it. `Match` erases to its stored values.
+- `SoftDeletable` requires `isSoftDeleted` and `softDeletionDate`, provided by the engines.
+- `DatabaseObject` requires `isZombie`, provided by the engines.
+- `orderedBy:` on a to-many orders in SQL on GRDB, in memory on Core Data; its sorts are built
+  with `Sort(key:ascending:)`.
+- `EntityBase` names the engine's base class, for an entity file shared by both engines
+  (`Examples/Portable`). A conformance with an operator requirement (`Comparable`) is declared in an
+  extension of such an entity.

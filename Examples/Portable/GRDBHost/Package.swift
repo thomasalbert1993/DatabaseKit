@@ -7,7 +7,7 @@ let package = Package(
     name: "GRDBHost",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "GRDBHost", targets: ["GRDBHost"])],
-    dependencies: [.package(path: "../../..")],
+    dependencies: [.package(name: "DatabaseKit", path: "../../..")],
     targets: [
         .target(name: "GRDBHost", dependencies: [.product(name: "DatabaseKitGRDB", package: "DatabaseKit")])
     ]

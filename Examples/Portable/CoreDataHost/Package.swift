@@ -7,7 +7,7 @@ let package = Package(
     name: "CoreDataHost",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "CoreDataHost", targets: ["CoreDataHost"])],
-    dependencies: [.package(path: "../../..")],
+    dependencies: [.package(name: "DatabaseKit", path: "../../..")],
     targets: [
         .target(name: "CoreDataHost", dependencies: [.product(name: "DatabaseKitCoreData", package: "DatabaseKit")])
     ]
