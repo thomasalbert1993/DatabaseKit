@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.0 — 2026-12-14
+
+For an entity module built by Core Data on iOS and by GRDB elsewhere, the engine picked by platform
+conditions on its dependencies.
+
+- `DatabaseKitCoreData` and `DatabaseKitCoreDataTestSupport` are declared on every platform: a
+  manifest evaluated on Linux can name them under `.when(platforms: [.iOS, …])`. Their sources are
+  guarded by `#if canImport(CoreData)` and compile to empty modules where the framework is missing;
+  the Core Data test targets stay Apple-only.
+- GRDB: an entity's `databaseContext` carries the `Database` whose work loaded it
+  (`EntityGraph.database`), `nil` for a bare connection — a host can find what it attached to the
+  database from an object, as on Core Data.
+- GRDB: `DatabaseEntity` is `CustomStringConvertible` with an overridable `description`
+  (`Note(id: 42)`), so a shared entity file writes one `override var description` for both engines.
+
 ## 2.0.0 — 2026-12-14
 
 AmphoraKit and GRDBKit merge into **DatabaseKit**: one core, two engines.

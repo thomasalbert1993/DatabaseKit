@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 /// An entity whose tests insert objects with only the values they check, the others filled by the
@@ -82,3 +83,4 @@ extension FakeProviding {
         }
     }
 }
+#endif

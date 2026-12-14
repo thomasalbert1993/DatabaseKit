@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 @preconcurrency import CoreData // the contexts run the closures on their queue; Core Data is not annotated for Sendable yet
 
 extension IdentifiableDatabaseObject where Self: NSManagedObject {
@@ -140,3 +141,4 @@ extension IdentifiableDatabaseObject where Self: NSManagedObject {
         try update(matching: .ids(ids), values, in: context)
     }
 }
+#endif

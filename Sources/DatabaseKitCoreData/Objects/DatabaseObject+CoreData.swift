@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension DatabaseObject where Self: NSManagedObject {
@@ -12,3 +13,4 @@ extension DatabaseObject where Self: NSManagedObject {
         NSEntityDescription.entity(forEntityName: entityName, in: context.nsContext)?.isAbstract ?? false
     }
 }
+#endif

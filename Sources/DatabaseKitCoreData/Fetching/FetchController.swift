@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 /// Live results of a fetch request on the view context, with coalesced change notifications.
@@ -153,3 +154,4 @@ public final class FetchController<T: DatabaseObject & NSManagedObject>: NSObjec
         }
     }
 }
+#endif

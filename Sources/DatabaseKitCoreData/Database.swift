@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 import SQLite3
 import Synchronization
@@ -505,3 +506,4 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         return " — " + details.joined(separator: "; ")
     }
 }
+#endif

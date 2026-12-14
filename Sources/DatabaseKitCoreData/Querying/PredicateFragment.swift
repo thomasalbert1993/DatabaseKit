@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 
 /// A piece of predicate format with its arguments, the unit every query renders to.
@@ -33,3 +34,4 @@ struct PredicateFragment {
         return ("%@", [value])
     }
 }
+#endif

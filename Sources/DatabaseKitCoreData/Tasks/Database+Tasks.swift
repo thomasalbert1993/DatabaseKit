@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension Database {
@@ -148,3 +149,4 @@ extension Database {
         }
     }
 }
+#endif

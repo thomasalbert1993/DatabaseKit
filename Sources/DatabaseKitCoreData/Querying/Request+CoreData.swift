@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 /// `NSFetchRequest`, named through the engine: the code `@Entity` generates spells its types with
@@ -50,3 +51,4 @@ extension DatabaseObject where Self: NSManagedObject {
         fetchOrEmpty(request: request.limited(to: 1), in: context).first
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 /// How a `Database` opens its store and behaves around it.
@@ -208,3 +209,4 @@ public enum SetupOutcome: Sendable, Hashable {
     /// (`DatabaseConfiguration.LoadFailurePolicy.destroyAndRecreate`).
     case recreatedAfterLoadFailure
 }
+#endif

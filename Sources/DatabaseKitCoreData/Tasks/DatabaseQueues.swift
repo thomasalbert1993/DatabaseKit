@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 import Synchronization
 
@@ -54,3 +55,4 @@ public final class DatabaseQueues: Sendable {
         queues.withLock { Set($0.keys) }
     }
 }
+#endif

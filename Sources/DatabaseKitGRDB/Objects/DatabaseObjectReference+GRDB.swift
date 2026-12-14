@@ -36,9 +36,10 @@ extension IdentifiableDatabaseObject where Self: DatabaseEntity {
         return try? Self.fetchFirst(id: id, in: context)
     }
 
-    /// The context of the object, `nil` once its work returned.
+    /// The context of the object, `nil` once its work returned. Its `database` is the one whose
+    /// work loaded the object, `nil` for a bare connection.
     public var databaseContext: DatabaseContext<Schema>? {
-        graph.isInvalidated ? nil : DatabaseContext(graph: graph, database: nil)
+        graph.isInvalidated ? nil : DatabaseContext(graph: graph, database: graph.database as? Database<Schema>)
     }
 }
 

@@ -35,6 +35,10 @@ public final class EntityGraph {
     /// Whether the work is a read: nothing is ever saved, a change traps.
     public let isReadOnly: Bool
 
+    /// The `Database` whose work created the graph, `nil` for a bare connection: what an entity's
+    /// `databaseContext` hands back, so a host can find what it attached to the database.
+    public internal(set) weak var database: AnyObject?
+
     /// The schema's entities.
     public let registry: EntityRegistry
 

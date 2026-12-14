@@ -272,6 +272,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
 
     private func runWrite<T>(_ task: (DatabaseContext<Schema>) throws -> T, on db: GRDB.Database) throws -> T {
         let graph = EntityGraph(db: db, registry: registry, readOnly: false, logger: configuration.logger)
+        graph.database = self
         defer { graph.invalidate() }
         let context = DatabaseContext(graph: graph, database: self)
         let result = try task(context)
@@ -286,6 +287,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
 
     private func runRead<T>(_ task: (DatabaseContext<Schema>) throws -> T, on db: GRDB.Database) throws -> T {
         let graph = EntityGraph(db: db, registry: registry, readOnly: true, logger: configuration.logger)
+        graph.database = self
         defer { graph.invalidate() }
         let context = DatabaseContext(graph: graph, database: self)
         let result = try task(context)

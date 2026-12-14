@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 
 extension SortExpression {
@@ -14,3 +15,4 @@ extension SortExpression {
         }
     }
 }
+#endif

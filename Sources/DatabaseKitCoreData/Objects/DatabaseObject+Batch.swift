@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension DatabaseObject where Self: NSManagedObject {
@@ -75,3 +76,4 @@ extension DatabaseObject where Self: NSManagedObject {
         }
     }
 }
+#endif

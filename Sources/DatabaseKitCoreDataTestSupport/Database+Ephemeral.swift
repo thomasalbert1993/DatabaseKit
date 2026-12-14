@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 import Synchronization
 import DatabaseKitCoreData
@@ -60,3 +61,4 @@ public final class RecordingLogger: DatabaseLogging {
         storage.withLock { $0.append(Entry(level: .error, message: message, errorDescription: error.map { String(describing: $0) })) }
     }
 }
+#endif

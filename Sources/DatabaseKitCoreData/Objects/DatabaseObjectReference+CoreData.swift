@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 @preconcurrency import CoreData // the contexts run the closures on their queue; Core Data is not annotated for Sendable yet
 
 extension DatabaseObjectReference where Object: NSManagedObject {
@@ -58,3 +59,4 @@ extension Sequence where Element: DatabaseObject & NSManagedObject {
         compactMap { $0.in(context) }
     }
 }
+#endif

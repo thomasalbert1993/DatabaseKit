@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension SoftDeletable where Self: NSManagedObject {
@@ -43,3 +44,4 @@ extension DatabaseObject where Self: NSManagedObject {
         return NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, live])
     }
 }
+#endif

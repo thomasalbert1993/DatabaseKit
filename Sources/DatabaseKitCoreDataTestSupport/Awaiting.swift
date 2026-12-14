@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 
 /// The error `awaitCondition(timeout:_:)` throws when the condition never held.
@@ -37,3 +38,4 @@ public func spinMainRunLoop(times: Int = 1) {
         RunLoop.main.run(until: Date())
     }
 }
+#endif

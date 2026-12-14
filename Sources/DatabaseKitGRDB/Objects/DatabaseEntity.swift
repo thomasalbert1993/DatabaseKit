@@ -11,7 +11,7 @@ import GRDB
 ///
 /// Subclasses are declared with `@Entity`, which writes the storage and the members the graph
 /// calls; the requirements below are overridden by the generated code, class by class.
-open class DatabaseEntity: Hashable {
+open class DatabaseEntity: Hashable, CustomStringConvertible {
 
     /// Whether the object was inserted in this context and not written yet.
     public internal(set) var isInserted: Bool
@@ -149,5 +149,16 @@ open class DatabaseEntity: Hashable {
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(identityKey)
+    }
+
+
+    //--------------------------------
+    // MARK: CustomStringConvertible
+    //--------------------------------
+
+    /// The class name and the identity: `Note(id: 42)`. Overridable like a managed object's, so
+    /// an entity file shared with Core Data writes one `override var description`.
+    open var description: String {
+        "\(String(describing: type(of: self)))(id: \(identityKey))"
     }
 }

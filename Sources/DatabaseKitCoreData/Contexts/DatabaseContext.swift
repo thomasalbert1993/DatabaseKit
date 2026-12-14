@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 @preconcurrency import CoreData // the contexts run the closures on their queue; Core Data is not annotated for Sendable yet
 
 /// A managed object context bound to a schema.
@@ -168,3 +169,4 @@ final class DatabaseBox: NSObject {
         self.database = database
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 import DatabaseKitCoreData
 
@@ -242,3 +243,4 @@ public final class TestFolder: NSManagedObject, IdentifiableDatabaseObject {
         public static var name: Sort { .init(key: "a_name") }
     }
 }
+#endif

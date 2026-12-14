@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension PredicateFragment: RawCondition {
@@ -172,3 +173,4 @@ extension DatabaseSort {
         expression.nsSortDescriptor
     }
 }
+#endif

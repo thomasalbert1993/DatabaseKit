@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 import Synchronization
 
@@ -47,3 +48,4 @@ final class DatabaseOperation: Operation, @unchecked Sendable {
         }
     }
 }
+#endif

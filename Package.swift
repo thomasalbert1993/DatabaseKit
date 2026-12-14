@@ -11,15 +11,12 @@ let macroPluginDependencies: [Target.Dependency] = [
     .product(name: "SwiftCompilerPlugin", package: "swift-syntax")
 ]
 
-// Core Data exists on Apple platforms only: its engine is left out of a Linux or Android build of the package.
+// Core Data exists on Apple platforms only. Its engine is still declared everywhere, so that a
+// dependent can name it under a platform condition (`.when(platforms: [.iOS])`) from a manifest
+// evaluated on Linux: its sources are guarded by `#if canImport(CoreData)` and compile to an empty
+// module there. Its tests are left out of a Linux or Android build of the package.
 #if canImport(CoreData)
-let coreDataProducts: [Product] = [
-    .library(name: "DatabaseKitCoreData", targets: ["DatabaseKitCoreData"]),
-    .library(name: "DatabaseKitCoreDataTestSupport", targets: ["DatabaseKitCoreDataTestSupport"])
-]
-let coreDataTargets: [Target] = [
-    .target(name: "DatabaseKitCoreData", dependencies: ["DatabaseKit"]),
-    .target(name: "DatabaseKitCoreDataTestSupport", dependencies: ["DatabaseKitCoreData"]),
+let coreDataTestTargets: [Target] = [
     .testTarget(name: "DatabaseKitCoreDataTests", dependencies: ["DatabaseKitCoreData", "DatabaseKitCoreDataTestSupport"]),
     .testTarget(
         name: "DatabaseKitCoreDataMacrosTests",
@@ -32,8 +29,7 @@ let coreDataTargets: [Target] = [
     )
 ]
 #else
-let coreDataProducts: [Product] = []
-let coreDataTargets: [Target] = []
+let coreDataTestTargets: [Target] = []
 #endif
 
 let package = Package(
@@ -51,8 +47,10 @@ let package = Package(
         // The engines: one `Database` and `DatabaseContext` each. A file imports the core and one engine.
         .library(name: "DatabaseKitGRDB", targets: ["DatabaseKitGRDB"]),
         // Ephemeral databases, recording loggers and test models, per engine.
-        .library(name: "DatabaseKitGRDBTestSupport", targets: ["DatabaseKitGRDBTestSupport"])
-    ] + coreDataProducts,
+        .library(name: "DatabaseKitGRDBTestSupport", targets: ["DatabaseKitGRDBTestSupport"]),
+        .library(name: "DatabaseKitCoreData", targets: ["DatabaseKitCoreData"]),
+        .library(name: "DatabaseKitCoreDataTestSupport", targets: ["DatabaseKitCoreDataTestSupport"])
+    ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
         // The macros' implementation, compiler plugins built with the package.
@@ -81,6 +79,10 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
             ],
             exclude: ["Fixtures"]
-        )
-    ] + coreDataTargets
+        ),
+
+        // Core Data (empty modules where the framework is missing)
+        .target(name: "DatabaseKitCoreData", dependencies: ["DatabaseKit"]),
+        .target(name: "DatabaseKitCoreDataTestSupport", dependencies: ["DatabaseKitCoreData"])
+    ] + coreDataTestTargets
 )

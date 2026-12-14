@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import Foundation
 
 /// The free space of a SQLite store, read from its file header without opening it: the pages of
@@ -72,3 +73,4 @@ struct StoreFragmentation: Equatable {
         self.init(pageSize: pageSize, pageCount: pageCount, freePageCount: bigEndian(at: 36, count: 4))
     }
 }
+#endif

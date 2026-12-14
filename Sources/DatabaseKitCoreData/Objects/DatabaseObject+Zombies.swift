@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension DatabaseObject where Self: NSManagedObject {
@@ -18,3 +19,4 @@ extension DatabaseObject where Self: NSManagedObject {
         return isDeleted || managedObjectContext == nil
     }
 }
+#endif

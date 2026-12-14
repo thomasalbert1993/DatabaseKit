@@ -1,3 +1,4 @@
+#if canImport(CoreData)
 import CoreData
 
 extension StoredAccessor {
@@ -39,3 +40,4 @@ extension StoredAccessor {
         return (objects as NSArray).sortedArray(using: sorts.map(\.nsSortDescriptor)) as? [T] ?? objects
     }
 }
+#endif
