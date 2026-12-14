@@ -313,6 +313,43 @@ public enum StoredAccessor {
         objects.removingZombies().sorted()
     }
 
+    // The same reads over targets the engine ordered (`orderedBy:`): GRDB orders them in SQL,
+    // so the array keeps its order; Core Data sorts its set, in its own overloads.
+
+    /// A to-many relationship declared `orderedBy:`, zombies removed, in the engine's order.
+    @inlinable
+    public static func readOrdered<T: DatabaseObject>(_ objects: [T], by sorts: [T.Sort]) -> [T] {
+        read(objects)
+    }
+
+    /// A to-many relationship to a `SoftDeletable` declared `orderedBy:`, zombies and deleted
+    /// objects removed, in the engine's order.
+    @inlinable
+    public static func readOrdered<T: SoftDeletable>(_ objects: [T], by sorts: [T.Sort]) -> [T] {
+        read(objects)
+    }
+
+    /// A to-many relationship to a `RelationshipFiltering` declared `orderedBy:`, zombies and
+    /// filtered out objects removed, in the engine's order.
+    @inlinable
+    public static func readOrdered<T: RelationshipFiltering>(_ objects: [T], by sorts: [T.Sort]) -> [T] {
+        read(objects)
+    }
+
+    /// A to-many relationship to a `SoftDeletable` `RelationshipFiltering` declared `orderedBy:`,
+    /// zombies, deleted and filtered out objects removed, in the engine's order.
+    @inlinable
+    public static func readOrdered<T: SoftDeletable & RelationshipFiltering>(_ objects: [T], by sorts: [T.Sort]) -> [T] {
+        read(objects)
+    }
+
+    /// A to-many relationship declared `orderedBy:` and `.unfiltered`, zombies removed only, in
+    /// the engine's order.
+    @inlinable
+    public static func readOrderedUnfiltered<T: DatabaseObject>(_ objects: [T], by sorts: [T.Sort]) -> [T] {
+        objects.removingZombies()
+    }
+
     /// A to-one relationship read through a property of its target, already read zombie-safe:
     /// the property's value cast to the exposed type, `nil` when it isn't one.
     @inlinable

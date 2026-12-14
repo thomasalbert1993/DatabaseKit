@@ -8,3 +8,5 @@ DerivedData/
 .netrc
 Package.resolved
 /.build-linux
+.build/
+Examples/**/Package.resolved

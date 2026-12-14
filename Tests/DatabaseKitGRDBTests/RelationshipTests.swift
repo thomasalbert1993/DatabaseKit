@@ -43,6 +43,7 @@ struct RelationshipTests {
         try database.performAndSave { context throws in
             let folder = try TestFolder.fetch(id: "f1", in: context)
             #expect(folder.items.map(\.name) == ["b", "a", "c"]) // by `order`: 1, 2, 3
+            #expect(folder.itemsDescending.map(\.name) == ["c", "a", "b"], "`orderedBy:` orders in SQL")
             let moved = try TestItem.fetch(id: "i0", in: context)
             moved.folder = try TestFolder.fetch(id: "f2", in: context)
             #expect(folder.items.map(\.name) == ["b", "a"])

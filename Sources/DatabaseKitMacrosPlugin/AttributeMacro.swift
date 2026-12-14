@@ -98,6 +98,10 @@ enum StorageExpansion {
             if annotation.isSorted {
                 read = "DatabaseKit.StoredAccessor.readSorted\(annotation.isUnfiltered ? "Unfiltered" : "")(\(storage))"
             }
+            else if let orderedBy = annotation.orderedBy, annotation.isToMany {
+                // Ordered by the engine (GRDB, in SQL) or sorted in memory (Core Data)
+                read = "DatabaseKit.StoredAccessor.readOrdered\(annotation.isUnfiltered ? "Unfiltered" : "")(\(storage), by: \(orderedBy))"
+            }
             else if annotation.isUnfiltered {
                 read = "DatabaseKit.StoredAccessor.readUnfiltered(\(storage))"
             }

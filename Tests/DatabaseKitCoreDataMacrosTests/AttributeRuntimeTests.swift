@@ -155,6 +155,8 @@ struct AttributeRuntimeTests {
         try context.save()
         #expect(reel.shots.map(\.id) == ["a", "b", "c"])
         #expect(Set(StoredAccessor.read(reel.r_shots).map(\.id)) == ["a", "b", "c"])
+        #expect(StoredAccessor.readOrdered(reel.r_shots, by: [.order.descending]).map(\.id) == ["c", "b", "a"], "`orderedBy:` sorts the set in memory")
+        #expect(StoredAccessor.readOrdered(reel.r_shots, by: []).count == 3)
     }
 
     @Test("An EmptyStorageConvertible reads empty for nil, writes and assigns its storage")

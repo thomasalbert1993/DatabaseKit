@@ -28,6 +28,7 @@ final class EntityMacroTests: XCTestCase {
                 @Relationship(access: .readWrite) public var cue: Cue?
                 @Relationship(.sorted, inverse: \\Tag.note) public var tags: [Tag]
                 @Relationship(join: "noteLink", ownerKey: "noteId", targetKey: "linkId", access: .readWrite) public var links: [Link]
+                @Relationship(inverse: \\Event.note, orderedBy: [.date.descending]) public var events: [Event]
                 @Relationship("r_position", through: \\AssetLink.asset) public var position: Position?
             }
             """,

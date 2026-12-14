@@ -121,4 +121,9 @@ public final class TestFolder: DatabaseEntity, IdentifiableDatabaseObject {
 
     /// The items of the folder, by their `folder` relationship, in their order.
     @Relationship(.sorted, inverse: \TestItem.folder) public var items: [TestItem]
+
+    /// The same items, ordered by the engine: the highest order first. The sorts of `orderedBy:`
+    /// are built with `Sort(key:ascending:)`: the members `@Entity` generates aren't visible in a
+    /// macro's arguments.
+    @Relationship("r_itemsDescending", inverse: \TestItem.folder, orderedBy: [TestItem.Sort(key: "a_order", ascending: false)]) public var itemsDescending: [TestItem]
 }
