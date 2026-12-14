@@ -264,6 +264,14 @@ public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: Rela
 /// but a key path into a class whose expansion needs this one — every pair of a to-many and its
 /// to-one back — is a circular reference for the compiler.
 ///
+/// On a to-one, the key names the target's to-one back: a one-to-one, both columns kept in step on
+/// GRDB as Core Data keeps its inverses (setting one side sets the other, detaching the former
+/// partners).
+///
+/// ```swift
+/// @Relationship(inverseKey: "r_next", access: .readWrite) var previous: Step?     // previous.r_next = self
+/// ```
+///
 @attached(accessor)
 public macro Relationship(_ name: String? = nil, inverseKey: String, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 

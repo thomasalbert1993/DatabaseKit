@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0 — 2026-12-14
+
+- One-to-one relationships on GRDB: `@Relationship(inverseKey:)` on a to-one names the target's
+  to-one back, and its setter keeps both columns in step, as Core Data keeps its inverses — the
+  former target and the new target's former owner detached. Without it, a to-one is written on its
+  own side only, as before.
+
 ## 2.3.0 — 2026-12-14
 
 - `@Relationship(…, deleteRule: .cascade)`: on GRDB, `@Entity` generates `cascadeDeletion()`, which
