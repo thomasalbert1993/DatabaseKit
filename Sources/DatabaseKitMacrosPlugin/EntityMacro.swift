@@ -2,35 +2,52 @@ import SwiftSyntax
 import SwiftSyntaxMacros
 import SwiftDiagnostics
 
-/// `@Entity(attributePrefix:relationshipPrefix:…)` generates the storage of an entity — its `Record`,
-/// read from a row and written to one — the nested `Query`, `Sort`, assignments, `Columns`,
-/// `StoredValues` and `Faker` types, its static `Field`s and relationships, and the members the
-/// graph calls, from its `@Attribute` and `@Relationship` declarations.
+/// `@Entity(store:attributePrefix:relationshipPrefix:…)` generates the storage of an entity, the
+/// nested `Query`, `Sort`, assignments, `Columns`, `StoredValues` and `Faker` types, its static
+/// `Field`s and the members its engine calls, from its `@Attribute` and `@Relationship`
+/// declarations.
+///
+/// The storage depends on the engine: `@NSManaged` properties for Core Data, a `Record` struct
+/// read from a row and the members the graph and the schema read for GRDB. The typed members
+/// are the same on both; what differs in them is generated once per engine in
+/// `#if canImport(DatabaseKitGRDB)` blocks when the store is `.automatic`.
 ///
 /// No operator is generated: operators declared in macro-generated types are not found by the
 /// compiler from files it type-checks before expanding the macro. The boolean operators of
 /// `Query` and the comparison operators of `Field` live in the package.
 public struct EntityMacro: MemberMacro {
+
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
+        let store = MacroStore(entity: node)
         guard let classDecl = declaration.as(ClassDeclSyntax.self) else {
-            context.diagnose(Diagnostic(node: node, message: MacroDiagnostic("notAClass", "'@Entity' can only be applied to a DatabaseEntity subclass")))
+            let base = store == .automatic ? "a class of an engine's base class" : "a\(store == .coreData ? "n" : "") \(store.baseClass) subclass"
+            context.diagnose(Diagnostic(node: node, message: MacroDiagnostic("notAClass", "'@Entity' can only be applied to \(base)")))
             return []
         }
-        let model = EntityModel(classDecl, attribute: node, context: context)
-        return model.render()
+        switch store {
+        case .coreData, .grdb:
+            return EntityModel(classDecl, attribute: node, store: store, context: context, diagnoses: true).render()
+        case .automatic:
+            // Both engines' expansions, the common members once: the GRDB model reports the
+            // diagnostics, the Core Data one stays silent.
+            let grdb = EntityModel(classDecl, attribute: node, store: .grdb, context: context, diagnoses: true)
+            let coreData = EntityModel(classDecl, attribute: node, store: .coreData, context: context, diagnoses: false)
+            return EntityModel.renderAutomatic(grdb: grdb, coreData: coreData)
+        }
     }
 }
+
 
 //-------------------
 // MARK: Model
 //-------------------
 
-/// What the macro knows about an entity once its members are read.
+/// What the macro knows about an entity once its members are read, for one engine.
 struct EntityModel {
 
     /// One column or relationship and how it is exposed.
@@ -38,23 +55,27 @@ struct EntityModel {
         enum Kind {
             /// A scalar attribute, queried with `Match<Exposed>`.
             case attribute(exposedType: String)
-            /// A to-one relationship, queried by nullability or by the target's query; its column
-            /// holds the target's identifier.
+            /// A to-one relationship, queried by nullability or by the target's query.
             case toOne(target: String)
-            /// A to-many relationship, queried with `CollectionMatch<Element>`; no column.
+            /// A to-many relationship, queried with `CollectionMatch<Element>`.
             case toMany(element: String)
         }
         let storageName: String
         let domainName: String
         let kind: Kind
         let docCommentLines: [String]
+        /// Whether `@Entity` writes `var domainName: Type { storage }` itself (Core Data's storage
+        /// written by hand, without `@Attribute`).
+        let generatesAccessor: Bool
         /// Whether `@Entity` writes `static var domainName: Field<Entity, Type>` itself.
         let generatesField: Bool
-        /// The type of the column, `nil` for a to-many.
+        /// The type of the storage: the column's, the related object's (Core Data), `nil` for a
+        /// GRDB to-many, which has no column.
         let storageType: String?
         /// The coder of a coded column, which its queries and assignments encode with.
         let coder: String?
-        /// The fallback the accessor reads for an undecodable value, written as the column's default.
+        /// The fallback the accessor reads for an undecodable value, written as the column's
+        /// default (GRDB).
         let defaultValue: String?
         /// Whether the exposed value can be compared: a type holding `Any` can't, and gets no
         /// equality member, sort or field.
@@ -62,14 +83,14 @@ struct EntityModel {
         /// Whether the column is the entity's soft-deletion mark (`softDeletion`): it gets no query
         /// member nor field, which would shadow `SoftDeletable`'s `.deleted(_:)`.
         let isSoftDeletionMark: Bool
-        /// How a to-many relationship finds its targets, and its order.
+        /// How a to-many relationship finds its targets, and its order (GRDB).
         let toManyKind: AttributeAnnotation.ToManyKind?
         let orderedBy: String?
         /// The access the storage mirrors.
         let access: String
 
-        /// The type of the relationship or attribute as `Match` and `Field` take it: the exposed
-        /// value, `Target?` for a to-one.
+        /// The type of the relationship or attribute as `Match` takes it: the exposed value,
+        /// `Target?` for a to-one.
         var matchType: String {
             switch kind {
             case .attribute(let exposedType): return exposedType
@@ -81,7 +102,7 @@ struct EntityModel {
 
     /// How the generated types are shaped, from where the entity sits in its hierarchy.
     enum Shape: Equatable {
-        /// A final entity inheriting from `DatabaseEntity`: structs.
+        /// A final entity at the root: structs.
         case finalRoot
         /// A non-final entity at the root of a hierarchy: classes its sub-entities' types inherit from.
         case openRoot
@@ -89,20 +110,21 @@ struct EntityModel {
         case subEntity(parent: String)
     }
 
+    let store: MacroStore
     let typeName: String
     let access: String
     let shape: Shape
     let isFinal: Bool
-    /// Whether the generated record is `private` (`storageAccess: .private`): only the class body
+    /// Whether the generated storage is `private` (`storageAccess: .private`): only the class body
     /// reads it, everything else goes through the accessors and `stored`.
     let isStoragePrivate: Bool
-    /// The table (`table:`), the class name by default; a sub-entity's is its parent's.
+    /// The table (`table:`), the class name by default; a sub-entity's is its parent's (GRDB).
     let tableName: String?
-    /// The column telling the sub-entities apart (`typeColumn:`), on a root.
+    /// The column telling the sub-entities apart (`typeColumn:`), on a root (GRDB).
     let typeColumn: String?
-    /// The value of the type column for this entity (`typeValue:`), the class name by default.
+    /// The value of the type column for this entity (`typeValue:`), the class name by default (GRDB).
     let typeValue: String?
-    /// Whether the entity is abstract (`abstract: true`).
+    /// Whether the entity is abstract (`abstract: true`) (GRDB).
     let isAbstract: Bool
     /// Whether the class declares a `stored` member itself, which the macro doesn't generate again.
     private(set) var declaresStored = false
@@ -111,37 +133,45 @@ struct EntityModel {
     private(set) var properties: [Property] = []
     /// The nested types the class declares itself, which the macro doesn't generate again.
     private(set) var handWrittenTypes: Set<String> = []
+    /// The `@NSManaged` storage of the `@Attribute` / `@Relationship` declarations (Core Data).
+    private(set) var managedDeclarations: [(name: String, type: String, access: String)] = []
 
-    /// Members of `DatabaseEntity` / `DatabaseObject` a generated member would clash with.
+    /// Members of the base classes and protocols a generated accessor would clash with.
     static let reservedInstanceNames: Set<String> = [
-        "description", "debugDescription", "hash", "hashValue", "graph", "isInserted", "isDirty", "isDeleted",
-        "isZombie", "nilIfZombie", "didUpdate", "didCreate", "stored", "record", "isSoftDeleted", "nilIfSoftDeleted",
-        "reference", "databaseContext", "markDirty", "encodeStorage", "hasStorageChanges", "didSaveStorage",
-        "storageValue", "setStorageValue", "cascadeDeletion"
+        "description", "debugDescription", "hash", "hashValue", "superclass", "classForCoder",
+        "entity", "objectID", "managedObjectContext", "isInserted", "isUpdated", "isDeleted", "isFault",
+        "hasChanges", "hasPersistentChangedValues", "faultingState", "changedValues", "committedValues",
+        "observationInfo", "isProxy", "isZombie", "nilIfZombie", "didUpdate", "entityName", "idKey",
+        "stored", "deleted", "inserted", "updated", "fault", "didCreate", "isSoftDeleted", "nilIfSoftDeleted",
+        "graph", "isDirty", "record", "reference", "databaseContext", "markDirty", "encodeStorage",
+        "hasStorageChanges", "didSaveStorage", "storageValue", "setStorageValue", "cascadeDeletion"
     ]
 
     /// Class members a generated field would clash with.
     static let reservedStaticNames: Set<String> = [
-        "description", "debugDescription", "hash", "entityName", "idKey", "tableName", "typeColumn", "typeValue",
-        "parentEntityType", "isAbstract", "ownColumnDefinitions", "joinTableDefinitions", "Query", "Sort",
-        "AttributeAssignment", "Assignment", "Columns", "StoredValues", "Faker", "FakeAssignment", "Schema", "ID",
-        "Record", "RootEntity"
+        "description", "debugDescription", "hash", "superclass", "entity", "fetchRequest", "entityName", "idKey",
+        "tableName", "typeColumn", "typeValue", "parentEntityType", "isAbstract", "ownColumnDefinitions",
+        "joinTableDefinitions", "toManyRelations", "Query", "Sort", "AttributeAssignment", "Assignment",
+        "Columns", "StoredValues", "Faker", "FakeAssignment", "Schema", "ID", "Record", "RootEntity"
     ]
 
-    init(_ classDecl: ClassDeclSyntax, attribute: AttributeSyntax, context: some MacroExpansionContext) {
+    init(_ classDecl: ClassDeclSyntax, attribute: AttributeSyntax, store: MacroStore, context: some MacroExpansionContext, diagnoses: Bool) {
+        self.store = store
         typeName = classDecl.name.text
         access = classDecl.modifiers.generatedAccessPrefix
         let arguments = attribute.labeledArguments
         let attributePrefix = arguments.argument(labeled: "attributePrefix")?.stringLiteralValue ?? ""
         let relationshipPrefix = arguments.argument(labeled: "relationshipPrefix")?.stringLiteralValue ?? ""
+        let generatesAccessors = arguments.argument(labeled: "generatesAccessors")?.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind != .keyword(.false)
         isStoragePrivate = arguments.argument(labeled: "storageAccess")?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "private"
         tableName = arguments.argument(labeled: "table")?.stringLiteralValue
         typeColumn = arguments.argument(labeled: "typeColumn")?.stringLiteralValue
         typeValue = arguments.argument(labeled: "typeValue")?.stringLiteralValue
         isAbstract = arguments.argument(labeled: "abstract")?.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
+
         // A sub-entity names its parent (`parent: Asset.self`), which must be its superclass, first
-        // in the inheritance clause. Without it, the entity is a root: its superclass is
-        // `DatabaseEntity` or a plain base class.
+        // in the inheritance clause. Without it, the entity is a root: its superclass is the
+        // engine's base class or a plain base class.
         isFinal = classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.final) }
         let parentArgument = arguments.argument(labeled: "parent")
         let parent = parentArgument?.as(MemberAccessExprSyntax.self).flatMap { access in
@@ -153,19 +183,27 @@ struct EntityModel {
                 shape = .subEntity(parent: parent)
             }
             else {
-                context.diagnose(Diagnostic(node: parentArgument, message: MacroDiagnostic(
-                    "parentNotSuperclass",
-                    "'parent:' must name the superclass, first in the inheritance clause: '\(superclass ?? "DatabaseEntity").self'"
-                )))
+                if diagnoses {
+                    context.diagnose(Diagnostic(node: parentArgument, message: MacroDiagnostic(
+                        "parentNotSuperclass",
+                        "'parent:' must name the superclass, first in the inheritance clause: '\(superclass ?? store.baseClass).self'"
+                    )))
+                }
                 shape = isFinal ? .finalRoot : .openRoot
             }
         }
         else {
             shape = isFinal ? .finalRoot : .openRoot
         }
+
+        var storages: [(name: String, type: TypeSyntax, node: TypeSyntax, docCommentLines: [String], role: AttributeAnnotation.Role?)] = []
+        var coders: [String: String] = [:]
         var declared: [AttributeAnnotation] = []
+        var excluded: Set<String> = []
+        var annotations: [String: StoredAnnotation] = [:]
         var instanceNames: Set<String> = []
         var staticNames: Set<String> = []
+
         for member in classDecl.memberBlock.members {
             let decl = member.decl
             if let variable = decl.as(VariableDeclSyntax.self) {
@@ -180,18 +218,31 @@ struct EntityModel {
                         }
                     }
                 }
-                if let attribute = variable.attributes.first(named: "Attribute") {
-                    do {
-                        declared.append(try AttributeAnnotation(variable, attribute: attribute, role: .attribute))
-                    } catch {
-                        // Reported by the attribute macro itself
+                if store == .coreData, variable.attributes.first(named: "NSManaged") != nil {
+                    // Core Data storage written by hand, exposed by `@Stored` or an accessor
+                    let isStorageOnly = variable.attributes.first(named: "StorageOnly") != nil
+                    for binding in variable.bindings {
+                        guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+                              let type = binding.typeAnnotation?.type else { continue }
+                        storages.append((name, type.trimmed, type, variable.docCommentLines, nil))
+                        if isStorageOnly {
+                            excluded.insert(name)
+                        }
                     }
                 }
-                else if let attribute = variable.attributes.first(named: "Relationship") {
-                    do {
-                        declared.append(try AttributeAnnotation(variable, attribute: attribute, role: .relationship))
-                    } catch {
-                        // Reported by the relationship macro itself
+                else if let attribute = variable.attributes.first(named: "Attribute"),
+                        let annotation = try? AttributeAnnotation(variable, attribute: attribute, role: .attribute) {
+                    declared.append(annotation)
+                }
+                else if let attribute = variable.attributes.first(named: "Relationship"),
+                        let annotation = try? AttributeAnnotation(variable, attribute: attribute, role: .relationship) {
+                    declared.append(annotation)
+                }
+                else if store == .coreData, let stored = variable.attributes.first(named: "Stored"),
+                        let annotation = try? StoredAnnotation(variable, attribute: stored) {
+                    // The first declaration exposing a storage property names it in the queries.
+                    if annotations[annotation.storageName] == nil {
+                        annotations[annotation.storageName] = annotation
                     }
                 }
             }
@@ -212,6 +263,7 @@ struct EntityModel {
         }
         declaresStored = instanceNames.contains("stored")
         declaresIDKey = staticNames.contains("idKey")
+
         // The soft-deletion mark the class declares (`static var softDeletion: SoftDeletion { .flag("a_deleted") }`).
         let softDeletionKey: String? = classDecl.memberBlock.members.lazy.compactMap { member -> String? in
             guard let variable = member.decl.as(VariableDeclSyntax.self),
@@ -220,30 +272,47 @@ struct EntityModel {
             }
             return variable.softDeletionKey
         }.first
+
+        // The declarations: a column each, typed for the engine.
         for annotation in declared {
             let storageName = annotation.storageName(attributePrefix: attributePrefix, relationshipPrefix: relationshipPrefix)
+            // A storage sharing the property's name is refused by the accessor macro
+            guard storageName != annotation.domainName else { continue }
             let kind: Property.Kind
+            let storageType: String?
             switch annotation.role {
             case .attribute:
                 kind = .attribute(exposedType: annotation.exposedType.trimmedDescription)
+                storageType = annotation.storageType
             case .relationship:
+                let target = annotation.relationshipTarget ?? ""
                 if annotation.isToMany {
-                    kind = .toMany(element: annotation.relationshipTarget ?? "")
+                    kind = .toMany(element: target)
+                    storageType = store == .coreData ? "Set<\(target)>" : nil
                 } else {
-                    kind = .toOne(target: annotation.relationshipTarget ?? "")
+                    kind = .toOne(target: target)
+                    storageType = store == .coreData ? "\(target)?" : "\(target).ID?"
                 }
             }
-            // A column holding `Any`, exposed or stored, an attribute stored as a collection (JSON,
-            // which SQL can't compare as a value) and one declared `.opaque` have no equality, no
-            // sort and no field.
+            if store == .coreData, let storageType {
+                managedDeclarations.append((storageName, storageType, annotation.accessPrefix))
+            }
+            if let coder = annotation.coder {
+                coders[storageName] = coder.trimmedDescription
+            }
+            // A column holding `Any`, exposed or stored, an attribute stored as a collection (a
+            // transformable, JSON: not compared as a value) and one declared `.opaque` have no
+            // equality, no sort and no field. The stored type decides: a coded collection is
+            // compared through its coder's encoding.
+            let storageSyntax = storageType.map { TypeSyntax(stringLiteral: $0) }
             let isTransformable: Bool
-            if case .attribute = kind {
-                isTransformable = (annotation.exposedType.optionalWrappedType ?? annotation.exposedType).isCollection
+            if case .attribute = kind, let storageSyntax {
+                isTransformable = (storageSyntax.optionalWrappedType ?? storageSyntax).isCollection
             } else {
                 isTransformable = false
             }
             let isComparable = !annotation.exposedType.holdsAny
-                && !(annotation.storeAs?.holdsAny ?? false)
+                && !(storageSyntax?.holdsAny ?? false)
                 && !isTransformable
                 && !annotation.isOpaque
             // A coded column has no static field: `Field` carries a key, not a coder.
@@ -257,8 +326,9 @@ struct EntityModel {
                 domainName: annotation.domainName,
                 kind: kind,
                 docCommentLines: annotation.docCommentLines,
+                generatesAccessor: false,
                 generatesField: generatesField,
-                storageType: annotation.storageType,
+                storageType: storageType,
                 coder: annotation.coder?.trimmedDescription,
                 defaultValue: annotation.defaultValue?.trimmedDescription,
                 isComparable: isComparable,
@@ -268,11 +338,100 @@ struct EntityModel {
                 access: annotation.accessPrefix
             ))
         }
-        if case .subEntity = shape {
-            // The identifier is the root's
+
+        // Core Data storage written by hand: one prefix for both kinds (`cd_`) means the type tells
+        // them apart, a value type being an attribute and anything else — an entity, a set of
+        // entities — a relationship.
+        let hasSharedPrefix = !attributePrefix.isEmpty && attributePrefix == relationshipPrefix
+        for storage in storages where !excluded.contains(storage.name) {
+            let isPrefixedByShared = hasSharedPrefix && storage.name.hasPrefix(attributePrefix)
+            let isRelationship = isPrefixedByShared ? !storage.type.isAttributeValueType : (!relationshipPrefix.isEmpty && storage.name.hasPrefix(relationshipPrefix))
+            let isAttribute = isPrefixedByShared ? storage.type.isAttributeValueType : (!attributePrefix.isEmpty && storage.name.hasPrefix(attributePrefix))
+            let isUnprefixed = attributePrefix.isEmpty && relationshipPrefix.isEmpty
+            let prefix: String
+            if isRelationship {
+                prefix = relationshipPrefix
+            }
+            else if isAttribute {
+                prefix = attributePrefix
+            }
+            else if isUnprefixed {
+                prefix = ""
+            }
+            else {
+                // Not one of ours: a storage property outside both prefixes.
+                continue
+            }
+            let annotation = annotations[storage.name]
+            let domainName = annotation?.domainName ?? String(storage.name.dropFirst(prefix.count))
+            let docCommentLines = annotation?.docCommentLines ?? storage.docCommentLines
+            let kind: Property.Kind
+            // A prefixed attribute is an attribute whatever its type (a transformable `Set<String>`);
+            // without prefixes, a set of standard values is one too.
+            let canBeRelationship = isRelationship || (isUnprefixed && !(storage.type.setElementType?.isStandardValueType ?? false))
+            if canBeRelationship, let element = storage.type.setElementType {
+                kind = .toMany(element: element.trimmedDescription)
+            }
+            else if canBeRelationship, storage.type.isUntypedCollection {
+                if diagnoses {
+                    context.diagnose(Diagnostic(
+                        node: Syntax(storage.node),
+                        message: MacroDiagnostic("untypedCollection", "'@Entity' skips '\(storage.name)': declare it as 'Set<Target>' to query it", severity: .warning)
+                    ))
+                }
+                continue
+            }
+            else if isRelationship {
+                kind = .toOne(target: (storage.type.optionalWrappedType ?? storage.type).trimmedDescription)
+            }
+            else {
+                kind = .attribute(exposedType: annotation?.exposedType.trimmedDescription ?? storage.type.trimmedDescription)
+            }
+            let generatesAccessor = generatesAccessors
+                && annotation == nil
+                && domainName != storage.name
+                && !instanceNames.contains(domainName)
+                && !Self.reservedInstanceNames.contains(domainName)
+            let isTransformable: Bool
+            if case .attribute = kind {
+                isTransformable = (storage.type.optionalWrappedType ?? storage.type).isCollection
+            } else {
+                isTransformable = false
+            }
+            let isComparable = !storage.type.holdsAny
+                && !(annotation?.exposedType.holdsAny ?? false)
+                && !isTransformable
+                && !(annotation?.isOpaque ?? false)
+            let generatesField = coders[storage.name] == nil
+                && storage.name != softDeletionKey
+                && isComparable
+                && !staticNames.contains(domainName)
+                && !Self.reservedStaticNames.contains(domainName)
+            properties.append(Property(
+                storageName: storage.name,
+                domainName: domainName,
+                kind: kind,
+                docCommentLines: docCommentLines,
+                generatesAccessor: generatesAccessor,
+                generatesField: generatesField,
+                storageType: storage.type.trimmedDescription,
+                coder: coders[storage.name],
+                defaultValue: nil,
+                isComparable: isComparable,
+                isSoftDeletionMark: storage.name == softDeletionKey,
+                toManyKind: nil,
+                orderedBy: nil,
+                access: ""
+            ))
         }
-        else if !declaresIDKey, !properties.contains(where: { $0.domainName == "id" }) {
-            context.diagnose(Diagnostic(node: attribute, message: MacroDiagnostic("missingIdentifier", "'@Entity' needs an 'id' attribute, the row's primary key: '@Attribute var id: String'")))
+
+        if store != .coreData {
+            if case .subEntity = shape {
+                // The identifier is the root's
+            }
+            else if !declaresIDKey, !properties.contains(where: { $0.domainName == "id" }), diagnoses {
+                context.diagnose(Diagnostic(node: attribute, message: MacroDiagnostic("missingIdentifier", "'@Entity' needs an 'id' attribute, the row's primary key: '@Attribute var id: String'")))
+            }
         }
     }
 
@@ -281,50 +440,118 @@ struct EntityModel {
     // MARK: Rendering
     //-------------------
 
+    /// The expansion for one engine: its storage, the typed members, then the accessors of the
+    /// storage written by hand (Core Data).
     func render() -> [DeclSyntax] {
+        renderEngineSpecific() + renderCommon().flatMap(\.declarations) + renderTrailing()
+    }
+
+    /// The expansion for both engines, the common members once when they read the same: the
+    /// storage and what differs in `#if canImport(DatabaseKitGRDB)` blocks.
+    static func renderAutomatic(grdb: EntityModel, coreData: EntityModel) -> [DeclSyntax] {
         var declarations: [DeclSyntax] = []
-        if !handWrittenTypes.contains("Record") {
-            declarations.append(renderRecord())
+        declarations.append(ifConfig(grdb: grdb.renderEngineSpecific(), coreData: coreData.renderEngineSpecific()))
+        let grdbCommon = grdb.renderCommon()
+        let coreDataCommon = coreData.renderCommon()
+        for (grdbMember, coreDataMember) in zip(grdbCommon, coreDataCommon) {
+            if grdbMember.declarations.map(\.description) == coreDataMember.declarations.map(\.description) {
+                declarations.append(contentsOf: grdbMember.declarations)
+            } else {
+                declarations.append(ifConfig(grdb: grdbMember.declarations, coreData: coreDataMember.declarations))
+            }
         }
-        declarations.append(contentsOf: renderStorage())
-        declarations.append(contentsOf: renderEntityStatics())
-        declarations.append(contentsOf: renderRelations())
+        let trailing = coreData.renderTrailing()
+        if !trailing.isEmpty {
+            declarations.append(ifConfig(grdb: [], coreData: trailing))
+        }
+        return declarations
+    }
+
+    /// The accessors of the storage written by hand (Core Data), after the typed members.
+    func renderTrailing() -> [DeclSyntax] {
+        guard store == .coreData else { return [] }
+        return properties.filter(\.generatesAccessor).map(renderAccessor)
+    }
+
+    /// One `#if canImport(DatabaseKitGRDB)` block: the GRDB declarations, else the Core Data ones.
+    private static func ifConfig(grdb: [DeclSyntax], coreData: [DeclSyntax]) -> DeclSyntax {
+        DeclSyntax(stringLiteral: """
+        #if canImport(DatabaseKitGRDB)
+        \(grdb.map(\.description).joined(separator: "\n"))
+        #else
+        \(coreData.map(\.description).joined(separator: "\n"))
+        #endif
+        """)
+    }
+
+    /// A member common to both engines, by name, to compare the two renderings.
+    struct CommonMember {
+        let name: String
+        let declarations: [DeclSyntax]
+    }
+
+    /// The members both engines generate alike: the typed queries, sorts, assignments, columns,
+    /// stored values, faker, the sub-entity entry points and the fields.
+    func renderCommon() -> [CommonMember] {
+        var members: [CommonMember] = []
         if !handWrittenTypes.contains("Query") {
-            declarations.append(renderQuery())
+            members.append(CommonMember(name: "Query", declarations: [renderQuery()]))
         }
         if !handWrittenTypes.contains("Sort") {
-            declarations.append(renderSort())
+            members.append(CommonMember(name: "Sort", declarations: [renderSort()]))
         }
         if !handWrittenTypes.contains("AttributeAssignment") {
-            declarations.append(renderAttributeAssignment())
+            members.append(CommonMember(name: "AttributeAssignment", declarations: [renderAttributeAssignment()]))
         }
         if !handWrittenTypes.contains("Assignment") {
-            declarations.append(renderAssignment())
+            members.append(CommonMember(name: "Assignment", declarations: [renderAssignment()]))
         }
         if !handWrittenTypes.contains("Columns") {
-            declarations.append(renderColumns())
+            members.append(CommonMember(name: "Columns", declarations: [renderColumns()]))
         }
         if !handWrittenTypes.contains("StoredValues") && !declaresStored {
-            declarations.append(contentsOf: renderStoredValues())
+            members.append(CommonMember(name: "StoredValues", declarations: renderStoredValues()))
         }
         if !handWrittenTypes.contains("Faker") {
-            declarations.append(renderFaker())
+            members.append(CommonMember(name: "Faker", declarations: [renderFaker()]))
         }
         // A final entity's own assignments, for `FakeProviding`: a sub-entity's `Assignment` is
         // its parent's to the protocols, the root's.
         if isFinal && !handWrittenTypes.contains("FakeAssignment") {
-            declarations.append(DeclSyntax(stringLiteral: """
+            members.append(CommonMember(name: "FakeAssignment", declarations: [DeclSyntax(stringLiteral: """
             /// The assignments of `\(typeName)`, its parent's included, for `FakeProviding`, generated by `@Entity`.
             \(access)typealias FakeAssignment = Assignment
-            """))
+            """)]))
         }
         if case .subEntity = shape {
-            declarations.append(contentsOf: renderSubEntityEntryPoints())
+            members.append(CommonMember(name: "entryPoints", declarations: renderSubEntityEntryPoints()))
         }
         for property in properties where property.generatesField {
-            declarations.append(renderField(property))
+            members.append(CommonMember(name: "field.\(property.domainName)", declarations: [renderField(property)]))
         }
-        return declarations
+        return members
+    }
+
+    /// The storage the engine reads: `@NSManaged` properties and the hand-written storage's
+    /// accessors for Core Data; the record, its forwarding properties, the storage hooks, the
+    /// entity statics and the relationships for GRDB.
+    func renderEngineSpecific() -> [DeclSyntax] {
+        switch store {
+        case .coreData:
+            return managedDeclarations.map { storage in
+                DeclSyntax(stringLiteral: "@NSManaged \(isStoragePrivate ? "private " : storage.access)var \(storage.name): \(storage.type)")
+            }
+        case .grdb, .automatic:
+            var declarations: [DeclSyntax] = []
+            if !handWrittenTypes.contains("Record") {
+                declarations.append(renderRecord())
+            }
+            declarations.append(contentsOf: renderStorage())
+            declarations.append(contentsOf: renderForwarding())
+            declarations.append(contentsOf: renderEntityStatics())
+            declarations.append(contentsOf: renderRelations())
+            return declarations
+        }
     }
 
     private func doc(_ lines: [String], indent: String) -> String {
@@ -343,7 +570,7 @@ struct EntityModel {
         shape == .finalRoot ? name : "Self"
     }
 
-    /// The record property of the class: `record` on a root, `<name>Record` on a sub-entity.
+    /// The record property of a GRDB class: `record` on a root, `<name>Record` on a sub-entity.
     private var recordProperty: String {
         if case .subEntity = shape {
             return StorageExpansion.recordProperty(className: typeName, isSubEntity: true)
@@ -354,6 +581,11 @@ struct EntityModel {
     private var isSubEntity: Bool {
         if case .subEntity = shape { return true }
         return false
+    }
+
+    /// The engine's module, which the generated code qualifies the engine's types with.
+    private var module: String {
+        store.module
     }
 
     /// The opening of a generated type up to its members: a struct for a final entity, a class
@@ -373,6 +605,11 @@ struct EntityModel {
         }
     }
 
+
+    //-------------------
+    // MARK: GRDB storage
+    //-------------------
+
     /// The columns of the class as a record: one property per attribute and to-one relationship,
     /// at its default, and the type column on the root of a hierarchy.
     private func renderRecord() -> DeclSyntax {
@@ -387,7 +624,7 @@ struct EntityModel {
             if let value = property.defaultValue, property.coder == nil {
                 defaultValue = "DatabaseKit.StoredAccessor.write(\(value)) as \(storageType)"
             } else {
-                defaultValue = "DatabaseKitGRDB.columnDefault()"
+                defaultValue = "\(module).columnDefault()"
             }
             members += "\(docLines)    \(access)var \(property.storageName): \(storageType) = \(defaultValue)\n"
             let references: String
@@ -396,19 +633,19 @@ struct EntityModel {
             } else {
                 references = "nil"
             }
-            definitions.append("DatabaseKitGRDB.ColumnDefinition(name: \"\(property.storageName)\", affinity: DatabaseKitGRDB.ColumnDefinition.affinity(of: \(storageType).self), isOptional: \(storageType).columnIsOptional, references: \(references))")
+            definitions.append("\(module).ColumnDefinition(name: \"\(property.storageName)\", affinity: \(module).ColumnDefinition.affinity(of: \(storageType).self), isOptional: \(storageType).columnIsOptional, references: \(references))")
         }
         if let typeColumn, !isSubEntity {
             members += "    /// The entity of the row, in a hierarchy.\n    \(access)var \(typeColumn): String = \"\"\n"
         }
         return DeclSyntax(stringLiteral: """
         /// The columns of `\(typeName)`, generated by `@Entity`: read from a row, written to one.
-        \(access)struct Record: DatabaseKitGRDB.EntityRecord {
+        \(access)struct Record: \(module).EntityRecord {
         \(members)
             \(access)init() {
             }
 
-            \(access)static var columnDefinitions: [DatabaseKitGRDB.ColumnDefinition] {
+            \(access)static var columnDefinitions: [\(module).ColumnDefinition] {
                 [\(definitions.joined(separator: ", "))]
             }
         }
@@ -438,7 +675,7 @@ struct EntityModel {
         let superNew = isSubEntity ? "super.init(graph: graph)" : "super.init(graph: graph, isInserted: true)"
         declarations.append(DeclSyntax(stringLiteral: """
         /// Wraps a row read from the table, generated by `@Entity`.
-        \(access)required init(row: GRDB.Row, graph: DatabaseKitGRDB.EntityGraph) throws {
+        \(access)required init(row: GRDB.Row, graph: \(module).EntityGraph) throws {
             \(property) = try Record(row: row)
             \(loaded) = \(property)
             \(superRow)
@@ -446,7 +683,7 @@ struct EntityModel {
         """))
         declarations.append(DeclSyntax(stringLiteral: """
         /// A new object, every column at its default, generated by `@Entity`.
-        \(access)required init(graph: DatabaseKitGRDB.EntityGraph) {
+        \(access)required init(graph: \(module).EntityGraph) {
             \(property) = Record()
             \(loaded) = \(property)
             \(superNew)
@@ -476,18 +713,18 @@ struct EntityModel {
             switch prop.kind {
             case .attribute:
                 reads += "        case \"\(prop.storageName)\": return \(property).\(prop.storageName)\n"
-                writes += "        case \"\(prop.storageName)\": \(property).\(prop.storageName) = DatabaseKitGRDB.StorageValues.convert(value, like: \(property).\(prop.storageName))\n"
+                writes += "        case \"\(prop.storageName)\": \(property).\(prop.storageName) = \(module).StorageValues.convert(value, like: \(property).\(prop.storageName))\n"
             case .toOne(let target):
                 reads += "        case \"\(prop.storageName)\": return DatabaseKit.StoredAccessor.readUnfiltered(graph.toOne(\(target).self, id: \(property).\(prop.storageName)))\n"
-                writes += "        case \"\(prop.storageName)\": \(property).\(prop.storageName) = DatabaseKitGRDB.StorageValues.identifier(of: value, like: \(property).\(prop.storageName))\n"
+                writes += "        case \"\(prop.storageName)\": \(property).\(prop.storageName) = \(module).StorageValues.identifier(of: value, like: \(property).\(prop.storageName))\n"
             case .toMany(let element):
                 reads += "        case \"\(prop.storageName)\": return DatabaseKit.StoredAccessor.readUnfiltered(graph.toMany(\(typeName).\(StorageExpansion.relationProperty(prop.domainName)), of: self))\n"
-                writes += "        case \"\(prop.storageName)\": try? graph.setToMany(\(typeName).\(StorageExpansion.relationProperty(prop.domainName)), of: self, targets: DatabaseKitGRDB.StorageValues.entities(value) as [\(element)])\n"
+                writes += "        case \"\(prop.storageName)\": try? graph.setToMany(\(typeName).\(StorageExpansion.relationProperty(prop.domainName)), of: self, targets: \(module).StorageValues.entities(value) as [\(element)])\n"
             }
         }
         if let typeColumn, !isSubEntity {
             reads += "        case \"\(typeColumn)\": return \(property).\(typeColumn)\n"
-            writes += "        case \"\(typeColumn)\": \(property).\(typeColumn) = DatabaseKitGRDB.StorageValues.convert(value, like: \(property).\(typeColumn))\n"
+            writes += "        case \"\(typeColumn)\": \(property).\(typeColumn) = \(module).StorageValues.convert(value, like: \(property).\(typeColumn))\n"
         }
         declarations.append(DeclSyntax(stringLiteral: """
         \(access)override func storageValue(forKey key: String) -> Any? {
@@ -508,8 +745,46 @@ struct EntityModel {
         return declarations
     }
 
-    /// The static members `DatabaseObject` requires: the table, the identifier column, the
-    /// hierarchy's type column and value, the schema's definitions.
+    /// One property per column, named as the storage and reading the record: what the accessors
+    /// `@Attribute` and `@Relationship` generate read and write, the same as a Core Data
+    /// entity's `@NSManaged` storage. A to-one forwards the related object, a to-many the
+    /// targets the graph finds.
+    private func renderForwarding() -> [DeclSyntax] {
+        let storageAccess = isStoragePrivate ? "private " : nil
+        return properties.map { property in
+            let access = storageAccess ?? property.access
+            switch property.kind {
+            case .attribute:
+                return DeclSyntax(stringLiteral: """
+                /// The column `\(property.storageName)` of the record, generated by `@Entity`: what the accessors read.
+                \(access)var \(property.storageName): \(property.storageType ?? "Any?") {
+                    get { \(recordProperty).\(property.storageName) }
+                    set { \(recordProperty).\(property.storageName) = newValue }
+                }
+                """)
+            case .toOne(let target):
+                return DeclSyntax(stringLiteral: """
+                /// The object the column `\(property.storageName)` names, generated by `@Entity`: what the accessors read.
+                \(access)var \(property.storageName): \(target)? {
+                    get { graph.toOne(\(target).self, id: \(recordProperty).\(property.storageName)) }
+                    set { \(recordProperty).\(property.storageName) = newValue?.id }
+                }
+                """)
+            case .toMany(let element):
+                let relation = "\(typeName).\(StorageExpansion.relationProperty(property.domainName))"
+                return DeclSyntax(stringLiteral: """
+                /// The targets of `\(property.domainName)`, generated by `@Entity`: what the accessors read.
+                \(access)var \(property.storageName): [\(element)] {
+                    get { graph.toMany(\(relation), of: self) }
+                    set { try? graph.setToMany(\(relation), of: self, targets: newValue) }
+                }
+                """)
+            }
+        }
+    }
+
+    /// The class members `DatabaseEntity` declares, overridden: the table, the identifier column,
+    /// the hierarchy's type column and value, the schema's definitions, the relationships.
     private func renderEntityStatics() -> [DeclSyntax] {
         var declarations: [DeclSyntax] = []
         switch shape {
@@ -531,7 +806,7 @@ struct EntityModel {
             if shape == .openRoot {
                 declarations.append(DeclSyntax(stringLiteral: """
                 /// The parent entity of `\(typeName)`, none: the root of its hierarchy, generated by `@Entity`.
-                \(access)override class var parentEntityType: DatabaseKitGRDB.DatabaseEntity.Type? {
+                \(access)override class var parentEntityType: \(module).DatabaseEntity.Type? {
                     nil
                 }
                 """))
@@ -547,7 +822,7 @@ struct EntityModel {
         case .subEntity(let parent):
             declarations.append(DeclSyntax(stringLiteral: """
             /// The parent entity of `\(typeName)`, generated by `@Entity`.
-            \(access)override class var parentEntityType: DatabaseKitGRDB.DatabaseEntity.Type? {
+            \(access)override class var parentEntityType: \(module).DatabaseEntity.Type? {
                 \(parent).self
             }
             """))
@@ -585,7 +860,7 @@ struct EntityModel {
         }
         declarations.append(DeclSyntax(stringLiteral: """
         /// The columns `\(typeName)` declares itself, for the schema, generated by `@Entity`.
-        \(access)override class var ownColumnDefinitions: [DatabaseKitGRDB.ColumnDefinition] {
+        \(access)override class var ownColumnDefinitions: [\(module).ColumnDefinition] {
             Record.columnDefinitions
         }
         """))
@@ -602,7 +877,7 @@ struct EntityModel {
             let superRelationsEnd = isSubEntity ? ") { _, own in own }" : ""
             declarations.append(DeclSyntax(stringLiteral: """
             /// The to-many relationships of `\(typeName)` by storage key, for the queries, generated by `@Entity`.
-            \(access)override class var toManyRelations: [String: any DatabaseKitGRDB.AnyToManyRelation] {
+            \(access)override class var toManyRelations: [String: any \(module).AnyToManyRelation] {
                 \(superRelations)[\(relations.joined(separator: ", "))]\(superRelationsEnd)
             }
             """))
@@ -611,7 +886,7 @@ struct EntityModel {
             let superJoins = isSubEntity ? "super.joinTableDefinitions + " : ""
             declarations.append(DeclSyntax(stringLiteral: """
             /// The join tables of the many-to-many relationships of `\(typeName)`, for the schema, generated by `@Entity`.
-            \(access)override class var joinTableDefinitions: [DatabaseKitGRDB.JoinTableDefinition] {
+            \(access)override class var joinTableDefinitions: [\(module).JoinTableDefinition] {
                 \(superJoins)[\(joins.joined(separator: ", "))].compactMap { $0 }
             }
             """))
@@ -627,11 +902,11 @@ struct EntityModel {
             let definition: String
             switch toManyKind {
             case .inverse(let target, let inverseProperty):
-                definition = "DatabaseKitGRDB.ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", inverse: \(target).Columns.\(inverseProperty).key\(ordering))"
+                definition = "\(module).ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", inverse: \(target).Columns.\(inverseProperty).key\(ordering))"
             case .join(let table, let ownerKey, let targetKey):
                 let owner = ownerKey.map { ", ownerKey: \"\($0)\"" } ?? ""
                 let targetKeyArgument = targetKey.map { ", targetKey: \"\($0)\"" } ?? ""
-                definition = "DatabaseKitGRDB.ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", join: \"\(table)\"\(owner)\(targetKeyArgument)\(ordering))"
+                definition = "\(module).ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", join: \"\(table)\"\(owner)\(targetKeyArgument)\(ordering))"
             }
             return DeclSyntax(stringLiteral: """
             /// How the `\(property.domainName)` of a `\(typeName)` are found, generated by `@Entity`.
@@ -639,6 +914,47 @@ struct EntityModel {
             """)
         }
     }
+
+
+    //-------------------
+    // MARK: Core Data storage
+    //-------------------
+
+    /// A read-only domain accessor over hand-written storage (Core Data).
+    private func renderAccessor(_ property: Property) -> DeclSyntax {
+        let type: String
+        let body: String
+        let defaultDoc: String
+        switch property.kind {
+        case .attribute:
+            type = property.storageType ?? "Any?"
+            body = property.storageName
+            defaultDoc = "/// The value of `\(property.storageName)`.\n"
+        case .toOne(let target):
+            type = "\(target)?"
+            body = "DatabaseKit.StoredAccessor.read(\(property.storageName))"
+            defaultDoc = "/// The value of `\(property.storageName)`, `nil` when it is a zombie or filtered out.\n"
+        case .toMany(let element):
+            type = "[\(element)]"
+            body = "DatabaseKit.StoredAccessor.read(\(property.storageName))"
+            defaultDoc = "/// The objects of `\(property.storageName)`, zombies and filtered out objects removed.\n"
+        }
+        let docLines = property.docCommentLines.isEmpty ? defaultDoc : doc(property.docCommentLines, indent: "")
+        // An `AccessObserving` entity is told of the read; a hand-written `Columns` may lack the column.
+        let getter = handWrittenTypes.contains("Columns")
+            ? body
+            : "\(StorageExpansion.willAccess(property.domainName))\n    return \(body)"
+        return DeclSyntax(stringLiteral: """
+        \(docLines)\(access)var \(property.domainName): \(type) {
+            \(getter)
+        }
+        """)
+    }
+
+
+    //-------------------
+    // MARK: Common members
+    //-------------------
 
     private func renderQuery() -> DeclSyntax {
         let queryType = memberType("Query")
@@ -688,7 +1004,7 @@ struct EntityModel {
             \(access)\(initModifier)init(_ expression: DatabaseKit.QueryExpression<\(typeName)>) {
                 self.expression = expression
             }
-        """ })\(members)}
+        """ + "\n" })\(members)}
         """)
     }
 
@@ -711,7 +1027,7 @@ struct EntityModel {
             \(access)\(initModifier)init(_ expression: DatabaseKit.SortExpression<\(typeName)>) {
                 self.expression = expression
             }
-        """ })\(members)}
+        """ + "\n" })\(members)}
         """)
     }
 
@@ -776,7 +1092,7 @@ struct EntityModel {
                 self.storageKey = storageKey
                 self.storageValue = storageValue
             }
-        """ })\(members)}
+        """ + "\n" })\(members)}
         """)
     }
 
@@ -813,9 +1129,10 @@ struct EntityModel {
                     }
                 """ + "\n"
             case .toMany(let element):
+                // The set Core Data keeps; the GRDB graph takes it too
                 members += """
                 \(docLines)    \(access)static func \(property.domainName)(_ targets: [\(element)]) -> \(assignmentType) {
-                        .init(storageKey: "\(key)", storageValue: targets)
+                        .init(storageKey: "\(key)", storageValue: Set(targets))
                     }
                 """ + "\n"
             }
@@ -830,14 +1147,15 @@ struct EntityModel {
                 self.storageKey = storageKey
                 self.storageValue = storageValue
             }
-        """ })\(members)}
+        """ + "\n" })\(members)}
         """)
     }
 
-    /// The type of a column as `Column` and `StoredValues` carry it: the storage type, `[Target]`
-    /// for a to-many.
+    /// The type of a column as `Column` and `StoredValues` carry it: the storage type — the
+    /// related object or set for Core Data, the identifier for GRDB — `[Target]` for a GRDB
+    /// to-many.
     private func columnType(_ property: Property) -> String {
-        if case .toMany(let element) = property.kind {
+        if case .toMany(let element) = property.kind, property.storageType == nil {
             return "[\(element)]"
         }
         return property.storageType ?? "Any?"
@@ -872,7 +1190,7 @@ struct EntityModel {
             \(access)static var allColumns: [PartialKeyPath<Columns.Type>] {
                 columns(of: Columns.self)
             }
-        """
+        """ + "\n"
         let opening: String
         switch shape {
         case .finalRoot:
@@ -913,18 +1231,21 @@ struct EntityModel {
     }
 
     /// The read side of the stored-form assignments: `object.stored.kind` is the raw value of a
-    /// coded or defaulted column, `object.stored.cue` the identifier the column holds — the code
-    /// that copies or compares stored values as is reads these.
+    /// coded or defaulted column, `object.stored.cue` the relationship as the engine holds it
+    /// (the object for Core Data, zombie or not; the identifier for GRDB) — the code that copies
+    /// or compares stored values as is reads these.
     private func renderStoredValues() -> [DeclSyntax] {
         var members = ""
         for property in properties {
             let defaultDoc: String
-            switch property.kind {
-            case .attribute:
+            switch (property.kind, store) {
+            case (.attribute, _):
                 defaultDoc = "    /// The stored form of `\(property.domainName)`.\n"
-            case .toOne:
+            case (.toOne, .coreData):
+                defaultDoc = "    /// The `\(property.domainName)` relationship as stored, zombies included.\n"
+            case (.toOne, _):
                 defaultDoc = "    /// The identifier the `\(property.domainName)` column holds.\n"
-            case .toMany:
+            case (.toMany, _):
                 defaultDoc = "    /// The `\(property.domainName)` relationship as stored, zombies included.\n"
             }
             let docLines = property.docCommentLines.isEmpty
@@ -933,10 +1254,15 @@ struct EntityModel {
             // A sub-entity's values read its own storage on the object its parent holds.
             let object = if case .subEntity = shape { "unsafeDowncast(object, to: \(typeName).self)" } else { "object" }
             let body: String
-            if case .toMany = property.kind {
-                body = "DatabaseKit.StoredAccessor.readUnfiltered(\(object).graph.toMany(\(typeName).\(StorageExpansion.relationProperty(property.domainName)), of: \(object)))"
-            } else {
-                body = "\(object).\(recordProperty).\(property.storageName)"
+            switch store {
+            case .coreData:
+                body = "\(object).\(property.storageName)"
+            case .grdb, .automatic:
+                if case .toMany = property.kind {
+                    body = "DatabaseKit.StoredAccessor.readUnfiltered(\(object).graph.toMany(\(typeName).\(StorageExpansion.relationProperty(property.domainName)), of: \(object)))"
+                } else {
+                    body = "\(object).\(recordProperty).\(property.storageName)"
+                }
             }
             members += """
             \(docLines)    \(access)var \(property.domainName): \(columnType(property)) {
@@ -945,12 +1271,16 @@ struct EntityModel {
             """ + "\n"
         }
         let storedDoc = "/// The attributes and relationships as stored, for the code that copies or compares them as is."
+        let relationshipDoc = store == .coreData ? "a relationship as Core Data holds it" : "the identifier a relationship column holds"
+        let typeDoc = """
+        /// The attributes and relationships of `\(typeName)` as stored, generated by `@Entity`: the raw
+        /// value of a coded or defaulted column, \(relationshipDoc).
+        """
         switch shape {
         case .finalRoot:
             return [
                 DeclSyntax(stringLiteral: """
-                /// The attributes and relationships of `\(typeName)` as stored, generated by `@Entity`: the raw
-                /// value of a coded or defaulted column, the identifier a relationship column holds.
+                \(typeDoc)
                 \(access)struct StoredValues {
                     /// The object read.
                     let object: \(typeName)
@@ -968,8 +1298,7 @@ struct EntityModel {
             // with the sub-entity's.
             return [
                 DeclSyntax(stringLiteral: """
-                /// The attributes and relationships of `\(typeName)` as stored, generated by `@Entity`: the raw
-                /// value of a coded or defaulted column, the identifier a relationship column holds.
+                \(typeDoc)
                 \(classAccess)class StoredValues {
                     /// The object read.
                     \(access)let object: \(typeName)
@@ -1066,14 +1395,26 @@ struct EntityModel {
     /// declared on the sub-entity, they are preferred to the root's, and a sub-entity's to its
     /// parent's, the most specific parameter type winning.
     private func renderSubEntityEntryPoints() -> [DeclSyntax] {
-        let context = "DatabaseKitGRDB.DatabaseContext<Schema>"
+        let context = "\(module).DatabaseContext<Schema>"
+        // Core Data runs these as batch requests, and feeds its `FetchController` with the requests
+        let batch = store == .coreData ? " in a batch" : ""
+        let controller = store == .coreData ? " and `FetchController`" : ""
         let queries = "queries as [RootEntity.Query]"
         let sorts = "sorts as [RootEntity.Sort]"
-        let declarations = [
+        var declarations: [String] = []
+        if store == .coreData {
+            declarations.append("""
+            /// A fetch request on `\(typeName)`, filtered, sorted and limited, generated by `@Entity`.
+            \(access)static func baseFetchRequest(matching queries: [Query] = [], sortedBy sorts: [Sort] = [], limit: Int? = nil) -> \(module).EntityFetchRequest<\(typeName)> {
+                baseFetchRequest(matching: \(queries), sortedBy: \(sorts), limit: limit)
+            }
+            """)
+        }
+        declarations += [
             """
-            /// A typed request on `\(typeName)`, generated by `@Entity`: for `fetch(request:in:)`.
+            /// A typed request on `\(typeName)`, generated by `@Entity`: for `fetch(request:in:)`\(controller).
             \(access)static func request(matching queries: [Query] = [], sortedBy sorts: [Sort] = [], limit: Int? = nil) -> DatabaseKit.Request<\(typeName)> {
-                DatabaseKit.Request(matching: queries.isEmpty ? nil : queries.dropFirst().reduce(queries[0]) { $0 && $1 }, sortedBy: sorts, limit: limit)
+                DatabaseKit.Request(matching: \(queries), sortedBy: \(sorts), limit: limit)
             }
             """,
             """
@@ -1149,19 +1490,19 @@ struct EntityModel {
             }
             """,
             """
-            /// Deletes the `\(typeName)` objects matching the query, generated by `@Entity`.
+            /// Deletes the `\(typeName)` objects matching the query\(batch), generated by `@Entity`.
             \(access)static func deleteAll(matching query: Query = .all, in context: \(context)) throws {
                 try deleteAll(matching: query as RootEntity.Query, in: context)
             }
             """,
             """
-            /// Inserts `\(typeName)` objects, one row of assignments each, generated by `@Entity`.
+            /// Inserts `\(typeName)` objects\(batch), one row of assignments each, generated by `@Entity`.
             \(access)static func insert(_ rows: [[AttributeAssignment]], in context: \(context)) throws {
                 try insert(rows.map { $0 as [RootEntity.AttributeAssignment] }, in: context)
             }
             """,
             """
-            /// Sets values on the `\(typeName)` objects matching the query, generated by `@Entity`.
+            /// Sets values on the `\(typeName)` objects matching the query\(batch), generated by `@Entity`.
             \(access)static func update(matching query: Query, set assignments: [AttributeAssignment], in context: \(context)) throws {
                 try update(matching: query as RootEntity.Query, set: assignments as [RootEntity.AttributeAssignment], in: context)
             }
@@ -1177,11 +1518,19 @@ struct EntityModel {
     }
 
     private func renderField(_ property: Property) -> DeclSyntax {
+        // The relationship fields are typed as the engine stores them: the Core Data set, the GRDB array
+        let valueType: String
+        switch property.kind {
+        case .attribute, .toOne:
+            valueType = property.matchType
+        case .toMany:
+            valueType = columnType(property)
+        }
         let docLines = property.docCommentLines.isEmpty
             ? "/// The `\(property.domainName)` field, for the expression form of the queries.\n"
             : doc(property.docCommentLines, indent: "")
         return DeclSyntax(stringLiteral: """
-        \(docLines)\(access)static var \(property.domainName): DatabaseKit.Field<\(typeName), \(property.matchType)> {
+        \(docLines)\(access)static var \(property.domainName): DatabaseKit.Field<\(typeName), \(valueType)> {
             .init(key: "\(property.storageName)")
         }
         """)

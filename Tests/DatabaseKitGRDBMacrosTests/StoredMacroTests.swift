@@ -1,5 +1,5 @@
 import XCTest
-import DatabaseKitGRDBMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 /// `@Stored` over a hand-written record: the accessor reads the column the key path names, on the
 /// class's record (`lensRecord` on a sub-entity), with the fallback and the setter when asked.
@@ -8,7 +8,9 @@ final class StoredMacroTests: XCTestCase {
     func testReadsTheRecordColumnNamedByTheKeyPath() {
         let (expanded, diagnostics) = expand(
             """
+            @Entity(store: .grdb, attributePrefix: "a_")
             final class Note: DatabaseEntity, IdentifiableDatabaseObject {
+                @Attribute var id: String
                 @Stored(\\Note.Record.a_kind, default: Kind.note, access: .readWrite) var kind: Kind
                 @Stored(\\Note.Record.a_pinned) var isPinned: Bool
             }
@@ -24,7 +26,7 @@ final class StoredMacroTests: XCTestCase {
     func testReadsTheSubEntityRecord() {
         let (expanded, diagnostics) = expand(
             """
-            @Entity(parent: Asset.self)
+            @Entity(store: .grdb, attributePrefix: "a_", parent: Asset.self)
             final class Lens: Asset {
                 @Attribute var mount: String
                 @Stored(\\Lens.Record.a_focal) var focal: Int

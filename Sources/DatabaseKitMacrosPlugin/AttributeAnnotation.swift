@@ -11,7 +11,8 @@ struct AttributeAnnotation {
         case relationship
     }
 
-    /// How a to-many relationship finds its targets (GRDB's own: Core Data read the model).
+    /// How a to-many relationship finds its targets (GRDB's own: Core Data reads the model). The
+    /// macros require it for a GRDB entity, the annotation itself doesn't.
     enum ToManyKind {
         /// `inverse: \Tag.note`: the targets' to-one, whose column holds the owner's identifier.
         case inverse(target: String, property: String)
@@ -78,7 +79,7 @@ struct AttributeAnnotation {
             case .hasInitializer: MacroDiagnostic("hasInitializer", "'@\(macro)' property can't have an initial value; use 'default:' for a fallback")
             case .hasAccessors: MacroDiagnostic("hasAccessors", "'@\(macro)' property can't declare accessors")
             case .relationshipType: MacroDiagnostic("relationshipType", "'@Relationship' expects 'Target?' for a to-one relationship or '[Target]' for a to-many one")
-            case .missingStorageName: MacroDiagnostic("missingStorageName", "'@\(macro)' needs a storage name, or a prefix on the enclosing '@Entity'")
+            case .missingStorageName: MacroDiagnostic("missingStorageName", "'@\(macro)' needs a storage name, or a prefix on the enclosing '@Entity': the storage can't share the property's name")
             case .coderWithDefault: MacroDiagnostic("coderWithDefault", "'@\(macro)' takes a coder or a default, not both: the coder's decode decides the fallback")
             case .throughWithoutRoot: MacroDiagnostic("throughWithoutRoot", "'@\(macro)' needs the root of the 'through:' key path, '\\Target.property': it types the column")
             case .throughSorted: MacroDiagnostic("throughSorted", "'@\(macro)' can't sort a relationship read 'through:' a key path: sort the exposed values")
@@ -144,9 +145,6 @@ struct AttributeAnnotation {
         if role == .relationship, type.arrayElementType == nil, type.optionalWrappedType == nil {
             throw .relationshipType
         }
-        if role == .relationship, type.arrayElementType != nil, toManyKind == nil {
-            throw .toManyWithoutInverseOrJoin
-        }
         if coder != nil, defaultValue != nil {
             throw .coderWithDefault
         }
@@ -177,8 +175,9 @@ struct AttributeAnnotation {
         return exposedType.arrayElementType != nil ? "[\(throughRoot.trimmedDescription)]" : "\(throughRoot.trimmedDescription)?"
     }
 
-    /// The storage name: the explicit one, or the property name behind the entity's prefix, or
-    /// the property name itself (the storage lives in the record: no clash).
+    /// The storage name: the explicit one, or the property name behind the entity's prefix (the
+    /// property name itself without one, which the macros refuse: the storage is a property of
+    /// the class too).
     func storageName(attributePrefix: String, relationshipPrefix: String) -> String {
         if let explicitStorageName {
             return explicitStorageName
@@ -224,9 +223,9 @@ struct AttributeAnnotation {
         )
     }
 
-    /// The column type of an attribute or a to-one relationship: `storeAs:`, the coder's
-    /// `Stored`, the exposed type when SQLite stores it as is, `Exposed.StoredColumn` otherwise,
-    /// `Target.ID?` for a to-one. A to-many has no column.
+    /// The column type of an attribute: `storeAs:`, the coder's `Stored`, the exposed type when
+    /// the store keeps it as is, `Exposed.StoredColumn` otherwise. For a relationship, the GRDB
+    /// column: `Target.ID?` for a to-one, none for a to-many (`EntityModel` decides per store).
     var storageType: String? {
         switch role {
         case .attribute:

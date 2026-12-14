@@ -4,8 +4,8 @@ import DatabaseKitGRDB
 /// The schema of the bundled test model: two entities declared with the macros, so that packages
 /// and apps can exercise DatabaseKitGRDB without a model of their own.
 ///
-/// `TestItem` keeps plain attribute names and the default `id` key; `TestFolder` uses the
-/// `a_` / `r_` storage prefixes and `a_id`, the way a prefixed model would.
+/// Both entities use the `a_` / `r_` storage prefixes, the way a prefixed model would; `TestItem`
+/// names two columns explicitly (`kindRaw`, `positionRaw`).
 ///
 public enum TestSchema: GRDBSchema {
     public static let entities: [DatabaseEntity.Type] = [TestFolder.self, TestItem.self]
@@ -15,8 +15,8 @@ public enum TestSchema: GRDBSchema {
 // MARK: TestItem
 //-------------------
 
-/// A test entity with plain attribute names and the default `id` key.
-@Entity
+/// A test entity with prefixed attribute names, two of them given explicitly.
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
 public final class TestItem: DatabaseEntity, IdentifiableDatabaseObject {
 
     public typealias Schema = TestSchema
@@ -109,7 +109,7 @@ extension TestItem: Comparable {
 //-------------------
 
 /// A test entity with `a_` / `r_` storage prefixes and `a_id` as identifier.
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
 public final class TestFolder: DatabaseEntity, IdentifiableDatabaseObject {
 
     public typealias Schema = TestSchema

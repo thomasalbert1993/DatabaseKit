@@ -67,7 +67,7 @@ enum MacroSchema: CoreDataSchema {
 /// An entity declared with `@Entity` and `@Stored`: `id` and `name` accessors are generated, the
 /// rest is annotated.
 @objc(DatabaseKitCoreDataMacroItem)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
 final class MacroItem: NSManagedObject, IdentifiableDatabaseObject {
 
     typealias Schema = MacroSchema
@@ -103,7 +103,7 @@ final class MacroItem: NSManagedObject, IdentifiableDatabaseObject {
 
 /// An entity declaring its own `id`, so the macro doesn't.
 @objc(DatabaseKitCoreDataMacroFolder)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
 final class MacroFolder: NSManagedObject, IdentifiableDatabaseObject {
 
     typealias Schema = MacroSchema

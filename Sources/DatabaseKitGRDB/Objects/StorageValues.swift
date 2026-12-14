@@ -67,8 +67,14 @@ public enum StorageValues {
         if let array = value as? [T] {
             return array
         }
+        if let set = value as? Set<T> {
+            return Array(set)
+        }
         if let array = value as? [Any] {
             return array.compactMap { $0 as? T }
+        }
+        if let set = value as? Set<AnyHashable> {
+            return set.compactMap { $0.base as? T }
         }
         return []
     }

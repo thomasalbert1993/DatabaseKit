@@ -2,7 +2,7 @@ import SwiftCompilerPlugin
 import SwiftSyntaxMacros
 
 @main
-struct DatabaseKitGRDBMacrosPlugin: CompilerPlugin {
+struct DatabaseKitMacrosPlugin: CompilerPlugin {
     let providingMacros: [any Macro.Type] = [
         EntityMacro.self,
         StoredMacro.self,

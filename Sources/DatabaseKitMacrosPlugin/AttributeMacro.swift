@@ -3,8 +3,9 @@ import SwiftSyntaxMacros
 import SwiftDiagnostics
 
 /// `@Attribute("a_sortOrder", storeAs: Int32.self) var order: Int` turns the property into the
-/// accessor of its column, which the enclosing `@Entity` declares in the class's record.
+/// accessor of its storage, which the enclosing `@Entity` declares.
 public struct AttributeMacro: AccessorMacro {
+
     public static func expansion(
         of node: AttributeSyntax,
         providingAccessorsOf declaration: some DeclSyntaxProtocol,
@@ -14,9 +15,10 @@ public struct AttributeMacro: AccessorMacro {
     }
 }
 
-/// `@Relationship var notes: [Note]` reads the targets the graph finds for the relationship the
-/// enclosing `@Entity` declares, zombie-safe.
+/// `@Relationship var notes: [Note]` reads the `r_notes` storage the enclosing `@Entity` declares,
+/// zombie-safe.
 public struct RelationshipMacro: AccessorMacro {
+
     public static func expansion(
         of node: AttributeSyntax,
         providingAccessorsOf declaration: some DeclSyntaxProtocol,
@@ -26,9 +28,13 @@ public struct RelationshipMacro: AccessorMacro {
     }
 }
 
-/// The accessors both macros share. The storage is declared by the enclosing `@Entity`: a peer
-/// macro with arbitrary names makes every member lookup of the class expand it, so a `default:
-/// Kind.note` naming a nested type would be a circular reference.
+/// The accessors both macros share, the same for every engine: they read the class's storage
+/// property — the `@NSManaged` one of a Core Data entity, the one `@Entity` forwards to the
+/// record of a GRDB entity — and `StoredAccessor`'s overloads pick the conversion.
+///
+/// The storage is declared by the enclosing `@Entity`: a peer macro with arbitrary names makes
+/// every member lookup of the class expand it, so a `default: Kind.note` naming a nested type
+/// would be a circular reference.
 enum StorageExpansion {
 
     /// The call telling an `AccessObserving` entity its column `name` is read.
@@ -36,7 +42,7 @@ enum StorageExpansion {
         "DatabaseKit.StoredAccessor.willAccess(self, \\Columns.Type.\(name))"
     }
 
-    /// The name of the record property of a class: `record` on a root, `<name>Record` on a
+    /// The name of the record property of a GRDB class: `record` on a root, `<name>Record` on a
     /// sub-entity (the root's is inherited, a stored property can't be redeclared).
     static func recordProperty(className: String, isSubEntity: Bool) -> String {
         isSubEntity ? className.lowercasedFirst + "Record" : "record"
@@ -62,50 +68,44 @@ enum StorageExpansion {
             context.diagnose(Diagnostic(node: node, message: error.diagnostic(macro)))
             return []
         }
-        guard let entity = annotation.enclosingEntity(in: context), let classDecl = annotation.enclosingClass(in: context) else {
+        guard let entity = annotation.enclosingEntity(in: context) else {
             context.diagnose(Diagnostic(node: node, message: MacroDiagnostic("missingEntity", "'@\(macro)' requires '@Entity' on the enclosing class, which declares the storage")))
             return []
         }
-        // A sub-entity when `parent:` names the superclass (as `@Entity` decides it)
-        let parent = entity.labeledArguments.argument(labeled: "parent")?.as(MemberAccessExprSyntax.self).flatMap { access in
-            access.declName.baseName.text == "self" ? access.base?.trimmedDescription : nil
-        }
-        let superclass = classDecl.inheritanceClause?.inheritedTypes.first?.type.trimmedDescription
-        let isSubEntity = parent != nil && parent == superclass
-        let className = classDecl.name.text
+        let store = MacroStore(entity: entity)
         let storageName = annotation.storageName(in: context)
-        let storage = "self.\(recordProperty(className: className, isSubEntity: isSubEntity)).\(storageName)"
+        // The storage is a property of the class beside the accessor: it can't share its name.
+        guard storageName != annotation.domainName else {
+            context.diagnose(Diagnostic(node: node, message: AttributeAnnotation.Failure.missingStorageName.diagnostic(macro)))
+            return []
+        }
+        // GRDB has no model to read a to-many's inverse from
+        if store != .coreData, annotation.isToMany, annotation.toManyKind == nil {
+            context.diagnose(Diagnostic(node: node, message: AttributeAnnotation.Failure.toManyWithoutInverseOrJoin.diagnostic(macro)))
+            return []
+        }
+
+        let storage = "self.\(storageName)"
         let read: String
-        var write: String
+        let write: String
         if let coder = annotation.coder {
             read = "\(coder).decode(\(storage))"
-            write = "\(storage) = \(coder).encode(newValue)"
-        }
-        else if annotation.isToMany {
-            // The targets the graph finds for the relationship, filtered by the target type's
-            // conformances (overload resolution)
-            let targets = "self.graph.toMany(\(className).\(relationProperty(annotation.domainName)), of: self)"
-            if annotation.isSorted {
-                read = "DatabaseKit.StoredAccessor.readSorted\(annotation.isUnfiltered ? "Unfiltered" : "")(\(targets))"
-            }
-            else if annotation.isUnfiltered {
-                read = "DatabaseKit.StoredAccessor.readUnfiltered(\(targets))"
-            }
-            else {
-                read = "DatabaseKit.StoredAccessor.read(\(targets))"
-            }
-            write = "try? self.graph.setToMany(\(className).\(relationProperty(annotation.domainName)), of: self, targets: newValue)"
-        }
-        else if role == .relationship {
-            let target = annotation.relationshipTarget ?? ""
-            let object = "self.graph.toOne(\(target).self, id: \(storage))"
-            read = annotation.isUnfiltered ? "DatabaseKit.StoredAccessor.readUnfiltered(\(object))" : "DatabaseKit.StoredAccessor.read(\(object))"
-            write = "\(storage) = DatabaseKit.StoredAccessor.write(newValue)"
+            write = "\(coder).encode(newValue)"
         }
         else {
-            read = annotation.defaultValue.map { "DatabaseKit.StoredAccessor.read(\(storage), default: \($0))" }
-                ?? "DatabaseKit.StoredAccessor.read(\(storage))"
-            write = "\(storage) = DatabaseKit.StoredAccessor.write(newValue)"
+            // The filter a relationship reads through is picked by overload resolution, from
+            // the target type: the macro can't see its conformances.
+            if annotation.isSorted {
+                read = "DatabaseKit.StoredAccessor.readSorted\(annotation.isUnfiltered ? "Unfiltered" : "")(\(storage))"
+            }
+            else if annotation.isUnfiltered {
+                read = "DatabaseKit.StoredAccessor.readUnfiltered(\(storage))"
+            }
+            else {
+                read = annotation.defaultValue.map { "DatabaseKit.StoredAccessor.read(\(storage), default: \($0))" }
+                    ?? "DatabaseKit.StoredAccessor.read(\(storage))"
+            }
+            write = "DatabaseKit.StoredAccessor.write(newValue)"
         }
         // An `AccessObserving` entity is told of the read, picked by overload resolution too;
         // a hand-written `Columns` may lack the column.
@@ -118,7 +118,6 @@ enum StorageExpansion {
             // property is then read and cast to the exposed type.
             statements.append("let targets: \(targetsType) = \(read)")
             statements.append("return DatabaseKit.StoredAccessor.read(targets, through: \(keyPath))")
-            write = ""
         }
         else {
             statements.append(statements.isEmpty ? read : "return \(read)")
@@ -131,11 +130,11 @@ enum StorageExpansion {
             }
             """
         ]
-        if annotation.isReadWrite, !write.isEmpty {
+        if annotation.isReadWrite {
             accessors.append(
                 """
                 set {
-                    \(raw: write)
+                    \(raw: storage) = \(raw: write)
                 }
                 """
             )

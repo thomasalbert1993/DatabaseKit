@@ -18,15 +18,14 @@ let coreDataProducts: [Product] = [
     .library(name: "DatabaseKitCoreDataTestSupport", targets: ["DatabaseKitCoreDataTestSupport"])
 ]
 let coreDataTargets: [Target] = [
-    .target(name: "DatabaseKitCoreData", dependencies: ["DatabaseKit", "DatabaseKitCoreDataMacrosPlugin"]),
+    .target(name: "DatabaseKitCoreData", dependencies: ["DatabaseKit"]),
     .target(name: "DatabaseKitCoreDataTestSupport", dependencies: ["DatabaseKitCoreData"]),
     .testTarget(name: "DatabaseKitCoreDataTests", dependencies: ["DatabaseKitCoreData", "DatabaseKitCoreDataTestSupport"]),
-    .macro(name: "DatabaseKitCoreDataMacrosPlugin", dependencies: macroPluginDependencies),
     .testTarget(
         name: "DatabaseKitCoreDataMacrosTests",
         dependencies: [
             "DatabaseKitCoreData",
-            "DatabaseKitCoreDataMacrosPlugin",
+            "DatabaseKitMacrosPlugin",
             "DatabaseKitCoreDataTestSupport",
             .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
         ]
@@ -60,22 +59,24 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "601.0.0"..<"700.0.0")
     ],
     targets: [
-        .target(name: "DatabaseKit"),
+        // The core and the macros plugin: `@Entity`, `@Attribute`, `@Relationship`, `@Stored`, `@StorageOnly`
+        // serve both engines, `@Entity(store:)` choosing the storage they generate.
+        .target(name: "DatabaseKit", dependencies: ["DatabaseKitMacrosPlugin"]),
+        .macro(name: "DatabaseKitMacrosPlugin", dependencies: macroPluginDependencies),
         .testTarget(name: "DatabaseKitTests", dependencies: ["DatabaseKit"]),
 
         // GRDB
         .target(
             name: "DatabaseKitGRDB",
-            dependencies: ["DatabaseKit", "DatabaseKitGRDBMacrosPlugin", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: ["DatabaseKit", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .target(name: "DatabaseKitGRDBTestSupport", dependencies: ["DatabaseKitGRDB"]),
         .testTarget(name: "DatabaseKitGRDBTests", dependencies: ["DatabaseKitGRDB", "DatabaseKitGRDBTestSupport"]),
-        .macro(name: "DatabaseKitGRDBMacrosPlugin", dependencies: macroPluginDependencies),
         .testTarget(
             name: "DatabaseKitGRDBMacrosTests",
             dependencies: [
                 "DatabaseKitGRDB",
-                "DatabaseKitGRDBMacrosPlugin",
+                "DatabaseKitMacrosPlugin",
                 "DatabaseKitGRDBTestSupport",
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
             ],

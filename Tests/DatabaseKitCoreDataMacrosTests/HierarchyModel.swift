@@ -85,7 +85,7 @@ enum HierarchySchema: CoreDataSchema {
 /// The abstract root: a non-final entity, its generated types are classes. Soft-deletable and
 /// relationship-filtering, which its sub-entities inherit.
 @objc(DatabaseKitCoreDataHierarchyAsset)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
 class HierarchyAsset: NSManagedObject, IdentifiableDatabaseObject, SoftDeletable, RelationshipFiltering {
 
     typealias Schema = HierarchySchema
@@ -107,7 +107,7 @@ class HierarchyAsset: NSManagedObject, IdentifiableDatabaseObject, SoftDeletable
 
 /// A sub-entity that has sub-entities of its own.
 @objc(DatabaseKitCoreDataHierarchyDynamicAsset)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
 class HierarchyDynamicAsset: HierarchyAsset {
 
     @NSManaged var a_provider: String
@@ -115,7 +115,7 @@ class HierarchyDynamicAsset: HierarchyAsset {
 
 /// A leaf, two levels down, related to an entity of the sibling branch.
 @objc(DatabaseKitCoreDataHierarchyLens)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyDynamicAsset.self)
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyDynamicAsset.self)
 final class HierarchyLens: HierarchyDynamicAsset {
 
     @NSManaged var a_mount: String
@@ -124,7 +124,7 @@ final class HierarchyLens: HierarchyDynamicAsset {
 
 /// A sibling leaf, one level down.
 @objc(DatabaseKitCoreDataHierarchyBrand)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
 final class HierarchyBrand: HierarchyAsset {
 
     @NSManaged var a_label: String
@@ -133,7 +133,7 @@ final class HierarchyBrand: HierarchyAsset {
 
 /// An entity outside the hierarchy, soft-deleted by date.
 @objc(DatabaseKitCoreDataHierarchyMemo)
-@Entity(attributePrefix: "a_")
+@Entity(store: .coreData, attributePrefix: "a_")
 final class HierarchyMemo: NSManagedObject, IdentifiableDatabaseObject, SoftDeletable {
 
     typealias Schema = HierarchySchema

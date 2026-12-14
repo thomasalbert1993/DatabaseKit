@@ -1,7 +1,7 @@
 import XCTest
 import SwiftSyntax
 import SwiftParser
-@testable import DatabaseKitCoreDataMacrosPlugin
+@testable import DatabaseKitMacrosPlugin
 
 final class RelationshipOrderTests: XCTestCase {
 
@@ -49,10 +49,11 @@ final class RelationshipOrderTests: XCTestCase {
 
     func testRelationshipThroughAKeyPathNeedsItsRootAndNoOrder() throws {
         let toOne = try annotation(#"@Relationship(through: \Link.asset) var position: Position?"#)
-        XCTAssertEqual(toOne.storageType, "Link?")
+        XCTAssertEqual(toOne.relationshipTarget, "Link") // the column is typed by the root of the key path
         XCTAssertEqual(toOne.throughTargetsType, "Link?")
         let toMany = try annotation(#"@Relationship(through: \Link.asset) var rentals: [Rental]"#)
-        XCTAssertEqual(toMany.storageType, "Set<Link>")
+        XCTAssertEqual(toMany.relationshipTarget, "Link")
+        XCTAssertTrue(toMany.isToMany)
         XCTAssertEqual(toMany.throughTargetsType, "[Link]")
 
         XCTAssertThrowsError(try annotation(#"@Relationship(through: \.asset) var position: Position?"#)) { error in

@@ -1,7 +1,7 @@
 import XCTest
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
-import DatabaseKitCoreDataMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 final class StoredMacroTests: XCTestCase {
 

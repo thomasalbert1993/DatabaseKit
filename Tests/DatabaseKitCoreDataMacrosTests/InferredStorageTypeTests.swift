@@ -1,6 +1,6 @@
 import XCTest
 import SwiftSyntax
-@testable import DatabaseKitCoreDataMacrosPlugin
+@testable import DatabaseKitMacrosPlugin
 
 final class InferredStorageTypeTests: XCTestCase {
 

@@ -85,7 +85,7 @@ struct CreationAndLookupTests {
             #expect(item.name == "Edited" && item.order == 7 && item.kind == .archived && item.note == "n" && item.folder === folder && item.labels == ["x"])
             item.update(with: [.kind(stored: "unknown"), .folder(nil)])
             #expect(item.kind == .plain && item.stored.kind == "unknown" && item.folder == nil)
-            #expect(TestItem.AttributeAssignment.values([.order(3), .note(nil)])["order"] as? Int32 == 3)
+            #expect(TestItem.AttributeAssignment.values([.order(3), .note(nil)])["a_order"] as? Int32 == 3)
         }
     }
 

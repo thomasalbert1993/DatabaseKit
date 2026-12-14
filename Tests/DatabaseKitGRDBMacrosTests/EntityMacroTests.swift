@@ -1,5 +1,5 @@
 import XCTest
-import DatabaseKitGRDBMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 /// The code `@Entity`, `@Attribute` and `@Relationship` generate — the record, the storage hooks,
 /// the statics, the typed members and the accessors — checked against recorded fixtures, and the
@@ -13,7 +13,7 @@ final class EntityMacroTests: XCTestCase {
     func testPrefixedFinalEntity() {
         assertExpansionMatchesFixture(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+            @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
             public final class Note: DatabaseEntity, IdentifiableDatabaseObject {
                 public typealias Schema = AppSchema
                 @Attribute public var id: String
@@ -35,10 +35,10 @@ final class EntityMacroTests: XCTestCase {
         )
     }
 
-    func testUnprefixedEntityKeepsHandWrittenTypes() {
+    func testPrefixedEntityKeepsHandWrittenTypes() {
         assertExpansionMatchesFixture(
             """
-            @Entity
+            @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
             final class Item: DatabaseEntity, IdentifiableDatabaseObject {
                 typealias Schema = AppSchema
                 static var idKey: String { "key" }
@@ -51,14 +51,14 @@ final class EntityMacroTests: XCTestCase {
                 var stored: Int { 0 }
             }
             """,
-            "UnprefixedEntity"
+            "HandWrittenTypes"
         )
     }
 
     func testHierarchy() {
         assertExpansionMatchesFixture(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
+            @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
             class Asset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable {
                 typealias Schema = CatalogSchema
                 static var softDeletion: SoftDeletion { .flag("a_deleted") }
@@ -67,7 +67,7 @@ final class EntityMacroTests: XCTestCase {
                 @Attribute var deleted: Bool?
             }
 
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: Asset.self, typeValue: "lens")
+            @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", parent: Asset.self, typeValue: "lens")
             final class Lens: Asset {
                 @Attribute var mount: String
                 @Relationship var brand: Brand?
@@ -80,7 +80,7 @@ final class EntityMacroTests: XCTestCase {
     func testPrivateStorage() {
         assertExpansionMatchesFixture(
             """
-            @Entity(storageAccess: .private)
+            @Entity(store: .grdb, attributePrefix: "a_", storageAccess: .private)
             final class Secret: DatabaseEntity, IdentifiableDatabaseObject {
                 typealias Schema = AppSchema
                 @Attribute var id: String
@@ -89,6 +89,53 @@ final class EntityMacroTests: XCTestCase {
             """,
             "PrivateStorage"
         )
+    }
+
+    func testAutomaticStoreEmitsBothEnginesTheCommonMembersOnce() {
+        assertExpansionMatchesFixture(
+            """
+            @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+            final class Note: EntityBase, IdentifiableDatabaseObject {
+                typealias Schema = AppSchema
+                @Attribute var id: String
+                @Attribute(access: .readWrite) var text: String
+                @Relationship var cue: Cue?
+                @Relationship(inverse: \\Tag.note) var tags: [Tag]
+            }
+            """,
+            "Automatic"
+        )
+        let (expanded, diagnostics) = expand(
+            """
+            @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+            final class Note: EntityBase, IdentifiableDatabaseObject {
+                typealias Schema = AppSchema
+                @Attribute var id: String
+                @Attribute(access: .readWrite) var text: String
+            }
+            """
+        )
+        XCTAssertTrue(diagnostics.isEmpty, "\(diagnostics.map(\.message))")
+        XCTAssertEqual(expanded.components(separatedBy: "#if canImport(DatabaseKitGRDB)").count - 1, 2, "the storage and the stored values differ, the rest reads the same")
+        XCTAssertEqual(expanded.components(separatedBy: "struct Query: DatabaseKit.DatabaseQuery").count - 1, 1, "the query is generated once")
+        XCTAssertTrue(expanded.contains("@NSManaged var a_text: String") && expanded.contains("struct Record: DatabaseKitGRDB.EntityRecord"))
+    }
+
+    func testCoreDataStoreIgnoresTheGRDBArguments() {
+        let (expanded, diagnostics) = expand(
+            """
+            @Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", table: "note", typeColumn: "kind", abstract: true)
+            final class Note: NSManagedObject, IdentifiableDatabaseObject {
+                typealias Schema = AppSchema
+                @Attribute var id: String
+                @Relationship(inverse: \\Tag.note) var tags: [Tag]
+                @Relationship(join: "noteLink", access: .readWrite) var links: [Link]
+            }
+            """
+        )
+        XCTAssertTrue(diagnostics.isEmpty, "\(diagnostics.map(\.message))")
+        XCTAssertFalse(expanded.contains("DatabaseKitGRDB"), expanded)
+        XCTAssertTrue(expanded.contains("@NSManaged var r_tags: Set<Tag>") && expanded.contains("@NSManaged var r_links: Set<Link>"))
     }
 
     //-------------------
@@ -105,7 +152,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testToManyNeedsInverseOrJoin() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity
+        @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
         final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Relationship var tags: [Tag]
@@ -115,7 +162,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testEntityNeedsAnIdentifier() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity
+        @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
         final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var text: String
         }
@@ -124,7 +171,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testParentMustBeTheSuperclass() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity(parent: Asset.self)
+        @Entity(store: .grdb, attributePrefix: "a_", parent: Asset.self)
         final class Lens: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
         }
@@ -133,7 +180,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testRelationshipNeedsAnOptionalOrAnArray() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity
+        @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
         final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Relationship var cue: Cue
@@ -143,7 +190,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testCoderAndDefaultAreExclusive() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity
+        @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
         final class Note: DatabaseEntity, IdentifiableDatabaseObject {
             @Attribute var id: String
             @Attribute(default: [], coder: TagChainCoder.self) var tags: [Tag]
@@ -153,7 +200,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testRejectsStruct() {
         XCTAssertEqual(diagnosticMessages(of: """
-        @Entity
+        @Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_")
         struct Note {
         }
         """), ["'@Entity' can only be applied to a DatabaseEntity subclass"])

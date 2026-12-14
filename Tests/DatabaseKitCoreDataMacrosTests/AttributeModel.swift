@@ -122,7 +122,7 @@ enum AttributeSchema: CoreDataSchema {
 
 /// An entity whose every column is declared by a macro.
 @objc(DatabaseKitCoreDataShot)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
 final class Shot: NSManagedObject, IdentifiableDatabaseObject {
 
     typealias Schema = AttributeSchema
@@ -322,7 +322,7 @@ extension Shot: Comparable {
 
 /// A reel of shots, recording the columns its accessors read.
 @objc(DatabaseKitCoreDataReel)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
 final class Reel: NSManagedObject, IdentifiableDatabaseObject, AccessObserving {
 
     typealias Schema = AttributeSchema
@@ -353,7 +353,7 @@ final class Reel: NSManagedObject, IdentifiableDatabaseObject, AccessObserving {
 
 /// A take whose storage is private to its class body: everything else reads `stored`.
 @objc(DatabaseKitCoreDataTake)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", storageAccess: .private)
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", storageAccess: .private)
 final class Take: NSManagedObject, IdentifiableDatabaseObject {
 
     typealias Schema = AttributeSchema
@@ -374,7 +374,7 @@ final class Take: NSManagedObject, IdentifiableDatabaseObject {
 
 /// A clip pointing at reels, exposing their lead shots: relationships read `through:` a key path.
 @objc(DatabaseKitCoreDataClip)
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", storageAccess: .private)
+@Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", storageAccess: .private)
 final class Clip: NSManagedObject, IdentifiableDatabaseObject {
 
     typealias Schema = AttributeSchema

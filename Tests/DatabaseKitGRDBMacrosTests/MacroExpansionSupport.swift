@@ -5,7 +5,7 @@ import SwiftParser
 import SwiftDiagnostics
 import SwiftSyntaxMacros
 import SwiftSyntaxMacroExpansion
-import DatabaseKitGRDBMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 /// The macros under test, by the names the sources use.
 let testMacros: [String: any Macro.Type] = [

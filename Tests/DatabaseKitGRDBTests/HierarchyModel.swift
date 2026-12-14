@@ -17,7 +17,7 @@ enum HierarchySchema: GRDBSchema {
 
 /// The abstract root: a non-final entity, its generated types are classes. Soft-deletable and
 /// relationship-filtering, which its sub-entities inherit.
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", table: "asset", typeColumn: "kind", abstract: true)
 class HierarchyAsset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable, RelationshipFiltering {
 
     typealias Schema = HierarchySchema
@@ -40,7 +40,7 @@ class HierarchyAsset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable,
 }
 
 /// A sub-entity that has sub-entities of its own.
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self)
 class HierarchyDynamicAsset: HierarchyAsset {
 
     /// The provider.
@@ -48,7 +48,7 @@ class HierarchyDynamicAsset: HierarchyAsset {
 }
 
 /// A leaf, two levels down, related to an entity of the sibling branch.
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyDynamicAsset.self, typeValue: "lens")
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyDynamicAsset.self, typeValue: "lens")
 final class HierarchyLens: HierarchyDynamicAsset {
 
     /// The mount.
@@ -59,7 +59,7 @@ final class HierarchyLens: HierarchyDynamicAsset {
 }
 
 /// A sibling leaf, one level down.
-@Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self, typeValue: "brand")
+@Entity(store: .grdb, attributePrefix: "a_", relationshipPrefix: "r_", parent: HierarchyAsset.self, typeValue: "brand")
 final class HierarchyBrand: HierarchyAsset {
 
     /// The label.
@@ -70,7 +70,7 @@ final class HierarchyBrand: HierarchyAsset {
 }
 
 /// An entity outside the hierarchy, soft-deleted by date.
-@Entity(attributePrefix: "a_")
+@Entity(store: .grdb, attributePrefix: "a_")
 final class HierarchyMemo: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable {
 
     typealias Schema = HierarchySchema

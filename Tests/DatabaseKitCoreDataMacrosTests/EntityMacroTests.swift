@@ -4,7 +4,7 @@ import SwiftSyntaxMacrosTestSupport
 import SwiftSyntax
 import SwiftParser
 import SwiftSyntaxMacroExpansion
-import DatabaseKitCoreDataMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 final class EntityMacroTests: XCTestCase {
 
@@ -13,7 +13,7 @@ final class EntityMacroTests: XCTestCase {
     func testPrefixedEntity() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+            @Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
             public final class Note: NSManagedObject, IdentifiableDatabaseObject {
                 @NSManaged public var a_id: String
                 @NSManaged public var a_text: String
@@ -95,7 +95,7 @@ final class EntityMacroTests: XCTestCase {
                         .cue(.equal(target))
                     }
                     public static func cue(_ query: Cue.Query) -> Query {
-                        .init(.relation("r_cue", query.expression))
+                        .init(.relation("r_cue", Cue.self, query.expression))
                     }
                     public static func tags(_ match: DatabaseKit.CollectionMatch<Tag>) -> Query {
                         .init(.collection("r_tags", match))
@@ -369,7 +369,7 @@ final class EntityMacroTests: XCTestCase {
     func testUnprefixedEntityKeepsHandWrittenTypesAndSkipsCollidingNames() {
         assertMacroExpansion(
             """
-            @Entity
+            @Entity(store: .coreData)
             final class Item: NSManagedObject {
                 @NSManaged var name: String
                 @NSManaged var children: Set<Item>
@@ -511,7 +511,7 @@ final class EntityMacroTests: XCTestCase {
     func testAccessorsCanBeTurnedOff() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_", generatesAccessors: false)
+            @Entity(store: .coreData, attributePrefix: "a_", generatesAccessors: false)
             final class Tag: NSManagedObject {
                 @NSManaged var a_name: String
             }
@@ -629,7 +629,7 @@ final class EntityMacroTests: XCTestCase {
     func testPrefixedSetAttributeIsAnOpaqueAttribute() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_", generatesAccessors: false)
+            @Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", generatesAccessors: false)
             final class View: NSManagedObject {
                 @NSManaged var a_keys: Set<String>
             }
@@ -736,7 +736,7 @@ final class EntityMacroTests: XCTestCase {
     func testOpenRootEntityGeneratesClasses() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_")
+            @Entity(store: .coreData, attributePrefix: "a_")
             public class Asset: NSManagedObject, IdentifiableDatabaseObject {
                 @NSManaged public var a_id: String
                 @NSManaged public var a_name: String
@@ -903,7 +903,7 @@ final class EntityMacroTests: XCTestCase {
     func testSubEntityInheritsItsParentsTypes() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_", parent: DynamicAsset.self)
+            @Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_", parent: DynamicAsset.self)
             final class Lens: DynamicAsset, Mountable {
                 @NSManaged var a_mount: String
                 @NSManaged var r_brand: Brand?
@@ -929,7 +929,7 @@ final class EntityMacroTests: XCTestCase {
                         .brand(.equal(target))
                     }
                     static func brand(_ query: Brand.Query) -> Self {
-                        .init(.relation("r_brand", query.expression))
+                        .init(.relation("r_brand", Brand.self, query.expression))
                     }
                 }
 
@@ -1138,7 +1138,7 @@ final class EntityMacroTests: XCTestCase {
     func testWithoutParentAPlainBaseClassStaysOutOfTheHierarchy() {
         assertMacroExpansion(
             """
-            @Entity(generatesAccessors: false)
+            @Entity(store: .coreData, generatesAccessors: false)
             final class Note: AppObject {
                 @NSManaged var text: String
             }
@@ -1256,7 +1256,7 @@ final class EntityMacroTests: XCTestCase {
     func testSharedPrefixTellsAttributesFromRelationshipsByType() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "cd_", relationshipPrefix: "cd_", generatesAccessors: false)
+            @Entity(store: .coreData, attributePrefix: "cd_", relationshipPrefix: "cd_", generatesAccessors: false)
             final class Gear: NSManagedObject {
                 @NSManaged var cd_name: String
                 @NSManaged var cd_rawContent: [String: Any]
@@ -1298,7 +1298,7 @@ final class EntityMacroTests: XCTestCase {
                         .brand(.equal(target))
                     }
                     static func brand(_ query: Brand.Query) -> Query {
-                        .init(.relation("cd_brand", query.expression))
+                        .init(.relation("cd_brand", Brand.self, query.expression))
                     }
                     static func accessories(_ match: DatabaseKit.CollectionMatch<Gear>) -> Query {
                         .init(.collection("cd_accessories", match))
@@ -1487,7 +1487,7 @@ final class EntityMacroTests: XCTestCase {
 
     func testParentMustBeTheSuperclass() throws {
         let source = Parser.parse(source: """
-            @Entity(attributePrefix: "a_", parent: Asset.self)
+            @Entity(store: .coreData, attributePrefix: "a_", parent: Asset.self)
             final class Lens: DynamicAsset {
                 @NSManaged var a_mount: String
             }
@@ -1508,7 +1508,7 @@ final class EntityMacroTests: XCTestCase {
     func testRejectsStruct() {
         assertMacroExpansion(
             """
-            @Entity
+            @Entity(store: .coreData)
             struct Item {
             }
             """,

@@ -99,7 +99,7 @@ struct QueryingTests {
 
     @Test("A raw condition is wrapped as is")
     func raw() throws {
-        #expect(try ids(TestItem.Query(unsafeSQL: "\"name\" LIKE ?", ["%mma"])) == ["i3"])
+        #expect(try ids(TestItem.Query(unsafeSQL: "\"a_name\" LIKE ?", ["%mma"])) == ["i3"])
     }
 
     @Test("Sorts carry key, direction and string comparison")
@@ -126,11 +126,11 @@ struct QueryingTests {
     func rendering() throws {
         try database.perform { context throws in
             let fragment = TestItem.Query.name(.contains("x")).fragment(in: context)
-            #expect(fragment.sql == #"instr("TestItem"."name", ?) > 0"#)
+            #expect(fragment.sql == #"instr("TestItem"."a_name", ?) > 0"#)
             let relation = TestItem.Query.folder(.name("Inbox")).fragment(in: context)
-            #expect(relation.sql == #""TestItem"."folder" IN (SELECT "testFolder_"."a_id" FROM "TestFolder" "testFolder_" WHERE "testFolder_"."a_name" = ?)"#)
+            #expect(relation.sql == #""TestItem"."r_folder" IN (SELECT "testFolder_"."a_id" FROM "TestFolder" "testFolder_" WHERE "testFolder_"."a_name" = ?)"#)
             let collection = TestFolder.Query.items(.count(.greaterThan(2))).fragment(in: context)
-            #expect(collection.sql == #"(SELECT COUNT(*) FROM "TestItem" "testItem_" WHERE "testItem_"."folder" = "TestFolder"."a_id") > ?"#)
+            #expect(collection.sql == #"(SELECT COUNT(*) FROM "TestItem" "testItem_" WHERE "testItem_"."r_folder" = "TestFolder"."a_id") > ?"#)
         }
     }
 

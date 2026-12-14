@@ -4,7 +4,7 @@ import SwiftSyntaxMacrosTestSupport
 import SwiftSyntax
 import SwiftParser
 import SwiftSyntaxMacroExpansion
-import DatabaseKitCoreDataMacrosPlugin
+import DatabaseKitMacrosPlugin
 
 final class AttributeMacroTests: XCTestCase {
 
@@ -17,7 +17,7 @@ final class AttributeMacroTests: XCTestCase {
     func testEntityDeclaresTheStorageAndTheMacrosTheAccessors() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_", relationshipPrefix: "r_")
+            @Entity(store: .coreData, attributePrefix: "a_", relationshipPrefix: "r_")
             final class Shot: NSManagedObject {
                 /// The position.
                 @Attribute("a_sortOrder", storeAs: Int32.self, access: .readWrite) var order: Int
@@ -92,7 +92,7 @@ final class AttributeMacroTests: XCTestCase {
                         .reel(.equal(target))
                     }
                     static func reel(_ query: Reel.Query) -> Query {
-                        .init(.relation("r_reel", query.expression))
+                        .init(.relation("r_reel", Reel.self, query.expression))
                     }
                     static func takes(_ match: DatabaseKit.CollectionMatch<Take>) -> Query {
                         .init(.collection("r_takes", match))
@@ -321,7 +321,7 @@ final class AttributeMacroTests: XCTestCase {
 
     func testPrivateStorageAccessKeepsTheStorageInTheClassBody() throws {
         let source = Parser.parse(source: """
-            @Entity(attributePrefix: "a_", storageAccess: .private)
+            @Entity(store: .coreData, attributePrefix: "a_", storageAccess: .private)
             public final class Take: NSManagedObject {
                 @Attribute var mood: String
             }
@@ -339,7 +339,7 @@ final class AttributeMacroTests: XCTestCase {
 
     func testValueStoredAsAnyHasNoEqualityNoSortAndNoField() throws {
         let source = Parser.parse(source: """
-            @Entity(attributePrefix: "a_")
+            @Entity(store: .coreData, attributePrefix: "a_")
             final class Shot: NSManagedObject {
                 @Attribute(storeAs: [String: Any]?.self, access: .readWrite) var setup: Setup?
             }
@@ -360,7 +360,7 @@ final class AttributeMacroTests: XCTestCase {
 
     func testOpaqueAttributeHasNoEqualityNoSortAndNoField() throws {
         let source = Parser.parse(source: """
-            @Entity(attributePrefix: "a_")
+            @Entity(store: .coreData, attributePrefix: "a_")
             final class Shot: NSManagedObject {
                 @Attribute(.opaque, access: .readWrite) var setup: Setup?
                 @Attribute(.opaque, "a_build") var version: Version
@@ -393,7 +393,7 @@ final class AttributeMacroTests: XCTestCase {
 
     func testCollectionAttributeIsOpaque() throws {
         let source = Parser.parse(source: """
-            @Entity(attributePrefix: "a_")
+            @Entity(store: .coreData, attributePrefix: "a_")
             final class Shot: NSManagedObject {
                 @Attribute var tags: [String]
                 @Attribute(storeAs: Set<String>?.self) var labels: Set<String>
@@ -418,7 +418,7 @@ final class AttributeMacroTests: XCTestCase {
     func testRelationshipNeedsAnOptionalOrAnArray() {
         assertMacroExpansion(
             """
-            @Entity(relationshipPrefix: "r_")
+            @Entity(store: .coreData, relationshipPrefix: "r_")
             final class Shot: NSManagedObject {
                 @Relationship var reel: Reel
             }
@@ -505,14 +505,14 @@ final class AttributeMacroTests: XCTestCase {
         // `@Entity` left unexpanded: only the accessors are checked here.
         assertMacroExpansion(
             #"""
-            @Entity(relationshipPrefix: "r_")
+            @Entity(store: .coreData, relationshipPrefix: "r_")
             final class Clip: NSManagedObject {
                 @Relationship("r_link", through: \Link.asset) var position: Position?
                 @Relationship(.unfiltered, through: \Link.asset) var rentals: [Rental]
             }
             """#,
             expandedSource: #"""
-            @Entity(relationshipPrefix: "r_")
+            @Entity(store: .coreData, relationshipPrefix: "r_")
             final class Clip: NSManagedObject {
                 var position: Position? {
                     get {
@@ -537,7 +537,7 @@ final class AttributeMacroTests: XCTestCase {
 
     func testRelationshipThroughAKeyPathIsStoredAndQueriedByItsRoot() throws {
         let source = Parser.parse(source: #"""
-            @Entity(relationshipPrefix: "r_")
+            @Entity(store: .coreData, relationshipPrefix: "r_")
             final class Clip: NSManagedObject {
                 @Relationship("r_link", through: \Link.asset) var position: Position?
                 @Relationship(through: \Link.asset) var rentals: [Rental]
@@ -563,7 +563,7 @@ final class AttributeMacroTests: XCTestCase {
     func testCoderAndDefaultAreExclusive() {
         assertMacroExpansion(
             """
-            @Entity(attributePrefix: "a_")
+            @Entity(store: .coreData, attributePrefix: "a_")
             final class Shot: NSManagedObject {
                 @Attribute(storeAs: String?.self, coder: ChainCoder.self, default: []) var chain: [Kind]
             }
