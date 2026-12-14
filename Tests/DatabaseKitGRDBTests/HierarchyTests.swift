@@ -54,6 +54,20 @@ struct HierarchyTests {
         }
     }
 
+    @Test("An entity created through a metatype of its root is of its own class, its row of its type value")
+    func creationThroughRootMetatype() throws {
+        try database.performAndSave { context in
+            let type: HierarchyAsset.Type = HierarchyLens.self
+            let created = try type.create(id: "l9", in: context)
+            #expect(created is HierarchyLens)
+        }
+        try database.perform { context in
+            let lens = try HierarchyLens.fetch(id: "l9", in: context)
+            #expect(lens.name == "")
+            #expect(HierarchyLens.fetchOrEmpty(matching: .id("l9"), in: context).count == 1)
+        }
+    }
+
     @Test("An abstract entity can't be created, the identifier is shared by the sub-entities")
     func abstractAndIdentifiers() throws {
         try database.performAndSave { context throws in

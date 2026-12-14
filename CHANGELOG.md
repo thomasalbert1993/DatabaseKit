@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.2 — 2026-12-14
+
+- GRDB: an object created through a metatype value of its root (`let type: Asset.Type = Lens.self;
+  type.create(id:in:)`) is of the dynamic type, its row of that type's value — as a managed object
+  is on Core Data. The graph inserted an object of the static type.
+
 ## 2.1.1 — 2026-12-14
 
 - `@Relationship(inverseKey: "r_parent")`: a to-many by the named column of the targets' to-one,

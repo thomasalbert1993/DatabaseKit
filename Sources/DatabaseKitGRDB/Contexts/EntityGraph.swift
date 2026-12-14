@@ -207,19 +207,21 @@ public final class EntityGraph {
         _ type: E.Type,
         id: E.ID
     ) -> E {
-        precondition(!isReadOnly, "A read context can't insert \(E.self) '\(id)'")
-        let key = ObjectKey(table: E.tableName, id: DatabaseValue.storage(id))
-        precondition(objects[key] == nil, "\(E.self) '\(id)' is already loaded")
-        let entity = E(graph: self)
-        entity.setStorageValue(id, forKey: E.idKey)
-        if let typeColumn = E.typeColumn {
-            entity.setStorageValue(E.typeValue, forKey: typeColumn)
+        // The metatype given, not `E`: called through a metatype value (`let type: Asset.Type =
+        // Lens.self`), the object is of the dynamic type, its row of that type's value.
+        precondition(!isReadOnly, "A read context can't insert \(type) '\(id)'")
+        let key = ObjectKey(table: type.tableName, id: DatabaseValue.storage(id))
+        precondition(objects[key] == nil, "\(type) '\(id)' is already loaded")
+        let entity = type.init(graph: self)
+        entity.setStorageValue(id, forKey: type.idKey)
+        if let typeColumn = type.typeColumn {
+            entity.setStorageValue(type.typeValue, forKey: typeColumn)
         }
         entity.identityKey = DatabaseValue.storage(id)
         entity.isDirty = false
         objects[key] = entity
         pending.append(entity)
-        forgetRelations(ofTable: E.tableName)
+        forgetRelations(ofTable: type.tableName)
         return entity
     }
 
