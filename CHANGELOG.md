@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 — 2026-12-14
+
+- `@Relationship(inverseKey: "r_parent")`: a to-many by the named column of the targets' to-one,
+  for a relationship whose targets are of the entity itself (a tree) — a key path into the class
+  being expanded (`inverse: \Category.parent`) is a circular reference for the compiler.
+
 ## 2.1.0 — 2026-12-14
 
 For an entity module built by Core Data on iOS and by GRDB elsewhere, the engine picked by platform

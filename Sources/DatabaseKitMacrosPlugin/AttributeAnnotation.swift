@@ -16,6 +16,8 @@ struct AttributeAnnotation {
     enum ToManyKind {
         /// `inverse: \Tag.note`: the targets' to-one, whose column holds the owner's identifier.
         case inverse(target: String, property: String)
+        /// `inverseKey: "r_note"`: the targets' column holding the owner's identifier, named.
+        case inverseKey(column: String)
         /// `join: "noteTag"`: a join table, its keys when given.
         case join(table: String, ownerKey: String?, targetKey: String?)
     }
@@ -131,6 +133,9 @@ struct AttributeAnnotation {
                 throw .inverseWithoutRoot
             }
             self.toManyKind = .inverse(target: root.trimmedDescription, property: property)
+        }
+        else if let inverseKey = arguments.argument(labeled: "inverseKey")?.stringLiteralValue {
+            self.toManyKind = .inverseKey(column: inverseKey)
         }
         else if let join = arguments.argument(labeled: "join")?.stringLiteralValue {
             self.toManyKind = .join(

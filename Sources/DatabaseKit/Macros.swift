@@ -250,6 +250,35 @@ public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ filter: Rel
 @attached(accessor)
 public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
+/// Declares a to-many relationship by the column of the targets' to-one, named (GRDB's own; Core
+/// Data reads the model).
+///
+/// ```swift
+/// @Relationship(inverseKey: "r_parent") var children: [Category]                   // category.r_parent = category.id
+/// ```
+///
+/// For a relationship whose targets are of the entity itself (a tree), or of an entity declared
+/// with it: a key path into the class being expanded is a circular reference for the compiler.
+/// Elsewhere, `inverse: \Tag.note` checks the property exists.
+///
+@attached(accessor)
+public macro Relationship(_ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+
+/// Declares a to-many relationship by the column of the targets' to-one, read in order. See
+/// `Relationship(_:inverseKey:access:)`.
+@attached(accessor)
+public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+
+/// Declares a to-many relationship by the column of the targets' to-one, read unfiltered. See
+/// `Relationship(_:inverseKey:access:)`.
+@attached(accessor)
+public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+
+/// Declares a to-many relationship by the column of the targets' to-one, read in order and
+/// unfiltered. See `Relationship(_:inverseKey:access:)`.
+@attached(accessor)
+public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+
 /// Declares a many-to-many relationship by a join table (GRDB's own; Core Data read the model).
 ///
 /// ```swift

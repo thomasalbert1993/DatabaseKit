@@ -918,6 +918,8 @@ struct EntityModel {
             switch toManyKind {
             case .inverse(let target, let inverseProperty):
                 definition = "\(module).ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", inverse: \(target).Columns.\(inverseProperty).key\(ordering))"
+            case .inverseKey(let column):
+                definition = "\(module).ToManyRelation<\(typeName), \(element)>(name: \"\(property.domainName)\", inverse: \"\(column)\"\(ordering))"
             case .join(let table, let ownerKey, let targetKey):
                 let owner = ownerKey.map { ", ownerKey: \"\($0)\"" } ?? ""
                 let targetKeyArgument = targetKey.map { ", targetKey: \"\($0)\"" } ?? ""
