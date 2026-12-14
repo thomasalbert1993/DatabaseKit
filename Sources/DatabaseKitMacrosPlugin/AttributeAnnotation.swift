@@ -42,6 +42,8 @@ struct AttributeAnnotation {
     let isSorted: Bool
     /// Whether a relationship reads its objects with the zombies removed only (`.unfiltered`).
     let isUnfiltered: Bool
+    /// Whether the targets are deleted with the owner (`deleteRule: .cascade`, GRDB's own).
+    let isCascade: Bool
     /// Whether an attribute is declared `.opaque`: `@Entity` gives it no equality, sort or field.
     let isOpaque: Bool
     /// The key path a relationship reads through, `\AssetLink.asset`.
@@ -112,6 +114,7 @@ struct AttributeAnnotation {
         self.explicitStorageName = unlabeled.lazy.compactMap(\.stringLiteralValue).first
         self.isSorted = unlabeled.contains { $0.trimmedDescription.hasSuffix(".sorted") }
         self.isUnfiltered = unlabeled.contains { $0.trimmedDescription.hasSuffix(".unfiltered") }
+        self.isCascade = arguments.argument(labeled: "deleteRule")?.trimmedDescription.hasSuffix(".cascade") ?? false
         self.isOpaque = unlabeled.contains { $0.trimmedDescription.hasSuffix(".opaque") }
         self.storeAs = arguments.argument(labeled: "storeAs")?.metatypeArgument
         self.defaultValue = arguments.argument(labeled: "default")?.trimmed

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 — 2026-12-14
+
+- `@Relationship(…, deleteRule: .cascade)`: on GRDB, `@Entity` generates `cascadeDeletion()`, which
+  deletes the targets of the cascading relationships (to-one or to-many) with their owner, the
+  parent's first. `.nullify`, the default, keeps them. Core Data ignores it and reads the model's
+  delete rules.
+
 ## 2.2.0 — 2026-12-14
 
 A many-to-many relationship declared once, on one side.

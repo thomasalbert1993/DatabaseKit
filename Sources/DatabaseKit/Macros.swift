@@ -200,22 +200,22 @@ public macro Attribute<Stored, Coder: StorageCoder>(_ name: String? = nil, store
 /// `Relationship(inverse:)` or `Relationship(join:)`.
 ///
 @attached(accessor)
-public macro Relationship(_ name: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ name: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-one relationship read unfiltered: `.unfiltered` removes the zombies only. See
 /// `Relationship(_:access:)`.
 @attached(accessor)
-public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship read in the target's order (`.sorted`, its `Comparable`
 /// conformance), the targets found by the model (Core Data). See `Relationship(_:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship read in the target's order and unfiltered, the targets found
 /// by the model (Core Data). See `Relationship(_:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one: their column holding the owner's
 /// identifier (GRDB's own; Core Data read the model).
@@ -233,22 +233,22 @@ public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilt
 /// targets' column.
 ///
 @attached(accessor)
-public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read in order. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ name: String? = nil, inverse: KeyPath<Root, Value>, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read unfiltered. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, orderedBy: [Root.Sort] = [], deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the targets' to-one, read in order and unfiltered. See
 /// `Relationship(_:inverse:orderedBy:access:)`.
 @attached(accessor)
-public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the storage key of the targets' relationship back, named
 /// (GRDB's own; Core Data reads the model).
@@ -265,22 +265,36 @@ public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: Rela
 /// to-one back — is a circular reference for the compiler.
 ///
 @attached(accessor)
-public macro Relationship(_ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ name: String? = nil, inverseKey: String, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the column of the targets' to-one, read in order. See
 /// `Relationship(_:inverseKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, inverseKey: String, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the column of the targets' to-one, read unfiltered. See
 /// `Relationship(_:inverseKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-many relationship by the column of the targets' to-one, read in order and
 /// unfiltered. See `Relationship(_:inverseKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+
+/// What deleting the owner of a relationship does to its targets (`@Relationship(deleteRule:)`).
+///
+/// GRDB's own: the generated `cascadeDeletion()` deletes the targets of the `.cascade`
+/// relationships with their owner. Core Data reads the model's delete rules and ignores it.
+public enum DeleteRule: Sendable {
+
+    /// The targets stay; their relationship back is emptied (the foreign key is set to `NULL`, the
+    /// join table's rows go).
+    case nullify
+
+    /// The targets are deleted with their owner.
+    case cascade
+}
 
 /// The join table of a many-to-many relationship (`@Relationship(join:)`).
 public enum JoinTable: Sendable, ExpressibleByStringLiteral {
@@ -312,27 +326,27 @@ public enum JoinTable: Sendable, ExpressibleByStringLiteral {
 /// `Tag` reads the same table, its keys swapped.
 ///
 @attached(accessor)
-public macro Relationship(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read in order. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read unfiltered. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read in order and unfiltered. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, its targets ordered by their columns
 /// in SQL. See `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship<Target: IdentifiableDatabaseObject>(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Target: IdentifiableDatabaseObject>(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], deleteRule: DeleteRule = .nullify, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-one relationship read through a property of its target: the column holds the key
 /// path's root, the property exposes what the root's property holds, cast to its type.
