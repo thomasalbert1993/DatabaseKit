@@ -18,8 +18,9 @@ struct AttributeAnnotation {
         case inverse(target: String, property: String)
         /// `inverseKey: "r_note"`: the targets' column holding the owner's identifier, named.
         case inverseKey(column: String)
-        /// `join: "noteTag"`: a join table, its keys when given.
-        case join(table: String, ownerKey: String?, targetKey: String?)
+        /// `join: "noteTag"`: a join table, its keys when given; `nil` for `join: .derived`, the
+        /// table named after the entity and the property by `@Entity`.
+        case join(table: String?, ownerKey: String?, targetKey: String?)
     }
 
     let role: Role
@@ -137,9 +138,20 @@ struct AttributeAnnotation {
         else if let inverseKey = arguments.argument(labeled: "inverseKey")?.stringLiteralValue {
             self.toManyKind = .inverseKey(column: inverseKey)
         }
-        else if let join = arguments.argument(labeled: "join")?.stringLiteralValue {
+        else if let join = arguments.argument(labeled: "join") {
+            // A string literal, `.named("table")`, or `.derived`
+            let table: String?
+            if let literal = join.stringLiteralValue {
+                table = literal
+            }
+            else if let call = join.as(FunctionCallExprSyntax.self), let literal = call.arguments.first?.expression.stringLiteralValue {
+                table = literal
+            }
+            else {
+                table = nil
+            }
             self.toManyKind = .join(
-                table: join,
+                table: table,
                 ownerKey: arguments.argument(labeled: "ownerKey")?.stringLiteralValue,
                 targetKey: arguments.argument(labeled: "targetKey")?.stringLiteralValue
             )

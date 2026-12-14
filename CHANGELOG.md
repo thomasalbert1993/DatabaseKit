@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-12-14
+
+A many-to-many relationship declared once, on one side.
+
+- `@Relationship(join: .derived)`: the join table named after the entity and the property
+  (`Note_tags`), its keys after the tables (`noteId`, `tagId`) — `ownerId` and `targetId` when the
+  targets are of the owner's entity. `join:` takes a `JoinTable`; a string literal still names the
+  table.
+- `inverseKey:` reflects a many-to-many: the key of the targets' `join:` relationship reads the same
+  table the other way, and writes it with `access: .readWrite`. The inverse of a to-one is unchanged.
+- The `inverseKey:` are checked when the database is set up: a key naming neither a column nor a
+  many-to-many of the targets fails `setup()` with `DatabaseError.unknownInverseKey`.
+
 ## 2.1.2 — 2026-12-14
 
 - GRDB: an object created through a metatype value of its root (`let type: Asset.Type = Lens.self;

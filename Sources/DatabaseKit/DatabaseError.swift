@@ -31,4 +31,8 @@ public enum DatabaseError: Error, Equatable, Sendable {
 
     /// A relationship read through a key path or a join needs a definition the entity lacks (GRDB).
     case undefinedRelationship(entity: String, name: String)
+
+    /// The `inverseKey:` of a relationship names neither a column nor a many-to-many relationship
+    /// of the targets (GRDB): a typo, checked when the database is set up.
+    case unknownInverseKey(entity: String, relationship: String, key: String)
 }

@@ -250,16 +250,19 @@ public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ filter: Rel
 @attached(accessor)
 public macro Relationship<Root: IdentifiableDatabaseObject, Value>(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverse: KeyPath<Root, Value>, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
-/// Declares a to-many relationship by the column of the targets' to-one, named (GRDB's own; Core
-/// Data reads the model).
+/// Declares a to-many relationship by the storage key of the targets' relationship back, named
+/// (GRDB's own; Core Data reads the model).
 ///
 /// ```swift
 /// @Relationship(inverseKey: "r_parent") var children: [Category]                   // category.r_parent = category.id
+/// @Relationship(inverseKey: "r_tags") var notes: [Note]                            // the join table of Note.tags, its keys swapped
 /// ```
 ///
-/// For a relationship whose targets are of the entity itself (a tree), or of an entity declared
-/// with it: a key path into the class being expanded is a circular reference for the compiler.
-/// Elsewhere, `inverse: \Tag.note` checks the property exists.
+/// The key names the targets' to-one (their column holding the owner's identifier) or their
+/// many-to-many (its join table read the other way). Checked when the database is set up: an
+/// unknown key fails `setup()`. A key path (`inverse: \Tag.note`) checks at compile time instead,
+/// but a key path into a class whose expansion needs this one — every pair of a to-many and its
+/// to-one back — is a circular reference for the compiler.
 ///
 @attached(accessor)
 public macro Relationship(_ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
@@ -279,40 +282,57 @@ public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, i
 @attached(accessor)
 public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, inverseKey: String, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
+/// The join table of a many-to-many relationship (`@Relationship(join:)`).
+public enum JoinTable: Sendable, ExpressibleByStringLiteral {
+
+    /// A table named by the declaration.
+    case named(String)
+
+    /// The table named after the entity and the property: `Note_tags` for `Note.tags`.
+    case derived
+
+    public init(stringLiteral value: String) {
+        self = .named(value)
+    }
+}
+
 /// Declares a many-to-many relationship by a join table (GRDB's own; Core Data read the model).
 ///
 /// ```swift
+/// @Relationship(join: .derived) var tags: [Tag]                                    // Note_tags(noteId, tagId)
 /// @Relationship(join: "noteTag") var tags: [Tag]                                   // noteTag(noteId, tagId)
 /// @Relationship(join: "entryDependency", ownerKey: "entryId", targetKey: "dependencyId") var dependencies: [Entry]
-/// @Relationship(.sorted, join: "noteTag", access: .readWrite) var tags: [Tag]      // written in the join table
+/// @Relationship(.sorted, join: .derived, access: .readWrite) var tags: [Tag]       // written in the join table
 /// ```
 ///
-/// The join table's keys are `<ownerTable>Id` and `<targetTable>Id` unless given; the schema
-/// creates the table. With `access: .readWrite`, the setter replaces the owner's rows of the
-/// join table.
+/// The join table's keys are `<ownerTable>Id` and `<targetTable>Id` unless given — `ownerId` and
+/// `targetId` when the targets are of the owner's entity; the schema creates the table. With
+/// `access: .readWrite`, the setter replaces the owner's rows of the join table. The other side
+/// of the relationship reflects it: `@Relationship(inverseKey: "r_tags") var notes: [Note]` on
+/// `Tag` reads the same table, its keys swapped.
 ///
 @attached(accessor)
-public macro Relationship(_ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read in order. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read unfiltered. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, read in order and unfiltered. See
 /// `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship(_ order: RelationshipOrder, _ filter: RelationshipFilter, _ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a many-to-many relationship by a join table, its targets ordered by their columns
 /// in SQL. See `Relationship(_:join:ownerKey:targetKey:access:)`.
 @attached(accessor)
-public macro Relationship<Target: IdentifiableDatabaseObject>(_ name: String? = nil, join: String, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
+public macro Relationship<Target: IdentifiableDatabaseObject>(_ name: String? = nil, join: JoinTable, ownerKey: String? = nil, targetKey: String? = nil, orderedBy: [Target.Sort], access: StoredAccess = .readonly) = #externalMacro(module: "DatabaseKitMacrosPlugin", type: "RelationshipMacro")
 
 /// Declares a to-one relationship read through a property of its target: the column holds the key
 /// path's root, the property exposes what the root's property holds, cast to its type.

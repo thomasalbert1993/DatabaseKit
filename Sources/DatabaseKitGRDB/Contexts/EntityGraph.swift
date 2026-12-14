@@ -164,7 +164,7 @@ public final class EntityGraph {
     ) throws {
         precondition(!isReadOnly, "A read context can't write \(Owner.self).\(relation.name)")
         let join: JoinTableDefinition
-        switch relation.kind {
+        switch relation.resolvedKind {
             case .foreignKey(let column):
                 // The targets' column: the ones left out unlinked, the new ones linked
                 let current = toMany(relation, of: owner)
@@ -179,6 +179,8 @@ public final class EntityGraph {
                 return
             case .join(let definition):
                 join = definition
+            case .inverse:
+                preconditionFailure("An inverse resolves to a foreign key or a join")
         }
         let db = try self.db
         let ownerID = owner.databaseIdentity

@@ -152,10 +152,16 @@ final class Note: NSManagedObject, IdentifiableDatabaseObject {
   `Comparable` conformance, in memory) or `orderedBy:` (the engine's order: in SQL on GRDB, the
   sort descriptors in memory on Core Data). Its sorts are built with `Sort(key:ascending:)`: the
   members `@Entity` generates aren't visible in a macro's arguments.
-- GRDB has no model to read a to-many from: `inverse: \Tag.note` names the targets' to-one, whose
-  column holds the owner's identifier, `join: "noteTag"` a join table (`ownerKey:` / `targetKey:`
-  when the columns aren't `<ownerTable>Id` / `<targetTable>Id`). Core Data accepts and ignores
-  them, as it does `table:`, `typeColumn:`, `typeValue:` and `abstract:`.
+- GRDB has no model to read a to-many from: `inverse: \Tag.note` or `inverseKey: "r_note"` names
+  the targets' to-one, whose column holds the owner's identifier; `join: .derived` a join table
+  named after the entity and the property (`Note_tags`, its keys `noteId` and `tagId`, or `ownerId`
+  and `targetId` for a reflexive one), `join: "noteTag"` one named (`ownerKey:` / `targetKey:` when
+  the columns aren't `<ownerTable>Id` / `<targetTable>Id`). The other side of a many-to-many reflects
+  it: `inverseKey: "r_tags"` reads the same table the other way. A key path into a class whose
+  expansion needs this one is a circular reference for the compiler — every pair of a to-many and
+  its to-one back — so `inverseKey:` names the storage key instead, checked when the database is set
+  up. Core Data accepts and ignores them, as it does `table:`, `typeColumn:`, `typeValue:` and
+  `abstract:`.
 - A relationship can be read through a property of its target:
   `@Relationship("r_position", through: \Link.asset) var position: Position?`, read-only.
 - Without `storeAs:`, a type the store keeps as is keeps its type, and any other names

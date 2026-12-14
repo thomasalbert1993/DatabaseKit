@@ -14,6 +14,15 @@ public protocol AnyToManyRelation: Sendable {
     /// The table of the targets.
     var targetTableName: String { get }
 
+    /// The join table the relationship declares, `nil` for a foreign key or an inverse.
+    var joinTableDefinition: JoinTableDefinition? { get }
+
+    /// The storage key of the targets' relationship back, for a relationship by inverse.
+    var inverseKey: String? { get }
+
+    /// The to-many relationships of the targets, by storage key: what an inverse resolves on.
+    var targetToManyRelations: [String: any AnyToManyRelation] { get }
+
     /// The `SELECT` of the targets of the owner a reference names, narrowed by a condition on the
     /// targets' columns, for the collection matches: `EXISTS (…)` or `(SELECT COUNT(*) …)`.
     func targetsSubquery(
@@ -29,6 +38,10 @@ extension ToManyRelation: AnyToManyRelation {
 
     public var targetTableName: String {
         Target.tableName
+    }
+
+    public var targetToManyRelations: [String: any AnyToManyRelation] {
+        Target.toManyRelations
     }
 }
 

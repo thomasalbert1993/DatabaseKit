@@ -118,6 +118,7 @@ public final class EntityRegistry: Sendable {
     private let typesByTable: [String: [String: DatabaseEntity.Type]]
     private let descendants: [ObjectIdentifier: [String]]
     private let idKeys: [String: String]
+    private let entities: [DatabaseEntity.Type]
 
     nonisolated(unsafe) private static var registries: [ObjectIdentifier: EntityRegistry] = [:]
     private static let lock = NSLock()
@@ -178,6 +179,7 @@ public final class EntityRegistry: Sendable {
                 joinTables.append(join)
             }
         }
+        self.entities = entities
         self.tables = tables
         self.typesByTable = typesByTable
         self.descendants = descendants
@@ -213,6 +215,27 @@ public final class EntityRegistry: Sendable {
     /// The rank of a table in the insertion order.
     public func rank(ofTable table: String) -> Int {
         tables.firstIndex { $0.name == table } ?? Int.max
+    }
+
+    /// Checks the relationships declared by inverse (`inverseKey:`): each key must be a column
+    /// of the targets' table (their to-one) or a many-to-many relationship of the targets (its
+    /// join table). Run by `Database.setup()`, so that a typo fails the first test.
+    ///
+    /// - Throws: `DatabaseError.unknownInverseKey` for the first key that resolves to nothing.
+    public func validateRelations() throws {
+        let columnsByTable = Dictionary(uniqueKeysWithValues: tables.map { ($0.name, Set($0.columns.map(\.name))) })
+        for entity in entities {
+            for (_, relation) in entity.toManyRelations {
+                guard let key = relation.inverseKey else {
+                    continue
+                }
+                let isColumn = columnsByTable[relation.targetTableName]?.contains(key) ?? false
+                let isJoin = relation.targetToManyRelations[key]?.joinTableDefinition != nil
+                guard isColumn || isJoin else {
+                    throw DatabaseError.unknownInverseKey(entity: String(describing: entity), relationship: relation.name, key: key)
+                }
+            }
+        }
     }
 }
 

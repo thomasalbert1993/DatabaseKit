@@ -61,6 +61,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
             if state.writer != nil {
                 return .loaded
             }
+            try registry.validateRelations() // a typo in an `inverseKey:` fails here, not in a fetch
             var outcome = SetupOutcome.loaded
             do {
                 state.writer = try openStore()
