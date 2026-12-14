@@ -1,10 +1,44 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.2
 
 import PackageDescription
 import CompilerPluginSupport
 
+// The swift-syntax products a macros plugin is built with.
+let macroPluginDependencies: [Target.Dependency] = [
+    .product(name: "SwiftSyntax", package: "swift-syntax"),
+    .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+    .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+    .product(name: "SwiftCompilerPlugin", package: "swift-syntax")
+]
+
+// Core Data exists on Apple platforms only: its engine is left out of a Linux or Android build of the package.
+#if canImport(CoreData)
+let coreDataProducts: [Product] = [
+    .library(name: "DatabaseKitCoreData", targets: ["DatabaseKitCoreData"]),
+    .library(name: "DatabaseKitCoreDataTestSupport", targets: ["DatabaseKitCoreDataTestSupport"])
+]
+let coreDataTargets: [Target] = [
+    .target(name: "DatabaseKitCoreData", dependencies: ["DatabaseKit", "DatabaseKitCoreDataMacrosPlugin"]),
+    .target(name: "DatabaseKitCoreDataTestSupport", dependencies: ["DatabaseKitCoreData"]),
+    .testTarget(name: "DatabaseKitCoreDataTests", dependencies: ["DatabaseKitCoreData", "DatabaseKitCoreDataTestSupport"]),
+    .macro(name: "DatabaseKitCoreDataMacrosPlugin", dependencies: macroPluginDependencies),
+    .testTarget(
+        name: "DatabaseKitCoreDataMacrosTests",
+        dependencies: [
+            "DatabaseKitCoreData",
+            "DatabaseKitCoreDataMacrosPlugin",
+            "DatabaseKitCoreDataTestSupport",
+            .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
+        ]
+    )
+]
+#else
+let coreDataProducts: [Product] = []
+let coreDataTargets: [Target] = []
+#endif
+
 let package = Package(
-    name: "AmphoraKit",
+    name: "DatabaseKit",
     platforms: [
         .iOS(.v18),
         .macOS(.v15),
@@ -13,40 +47,38 @@ let package = Package(
         .visionOS(.v2)
     ],
     products: [
-        .library(name: "AmphoraKit", targets: ["AmphoraKit"]),
-        .library(name: "AmphoraKitMacros", targets: ["AmphoraKitMacros"]),
-        .library(name: "AmphoraKitTestSupport", targets: ["AmphoraKitTestSupport"])
-    ],
+        // The core: protocols, typed queries, conversions and the macro declarations, without a storage engine.
+        .library(name: "DatabaseKit", targets: ["DatabaseKit"]),
+        // The engines: one `Database` and `DatabaseContext` each. A file imports the core and one engine.
+        .library(name: "DatabaseKitGRDB", targets: ["DatabaseKitGRDB"]),
+        // Ephemeral databases, recording loggers and test models, per engine.
+        .library(name: "DatabaseKitGRDBTestSupport", targets: ["DatabaseKitGRDBTestSupport"])
+    ] + coreDataProducts,
     dependencies: [
-        // The macros' implementation, a compiler plugin built with the package.
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
+        // The macros' implementation, compiler plugins built with the package.
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "601.0.0"..<"700.0.0")
     ],
     targets: [
-        // The runtime and the macro declarations: `import AmphoraKit` brings `@Entity` too.
-        .target(name: "AmphoraKit", dependencies: ["AmphoraKitMacrosPlugin"]),
-        .target(name: "AmphoraKitTestSupport", dependencies: ["AmphoraKit"]),
-        .testTarget(name: "AmphoraKitTests", dependencies: ["AmphoraKit", "AmphoraKitTestSupport"]),
+        .target(name: "DatabaseKit"),
 
-        // Kept for `import AmphoraKitMacros`: re-exports AmphoraKit.
-        .target(name: "AmphoraKitMacros", dependencies: ["AmphoraKit"]),
-        // The macros' implementation, run by the compiler.
-        .macro(
-            name: "AmphoraKitMacrosPlugin",
-            dependencies: [
-                .product(name: "SwiftSyntax", package: "swift-syntax"),
-                .product(name: "SwiftDiagnostics", package: "swift-syntax"),
-                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
-                .product(name: "SwiftCompilerPlugin", package: "swift-syntax")
-            ]
+        // GRDB
+        .target(
+            name: "DatabaseKitGRDB",
+            dependencies: ["DatabaseKit", "DatabaseKitGRDBMacrosPlugin", .product(name: "GRDB", package: "GRDB.swift")]
         ),
+        .target(name: "DatabaseKitGRDBTestSupport", dependencies: ["DatabaseKitGRDB"]),
+        .testTarget(name: "DatabaseKitGRDBTests", dependencies: ["DatabaseKitGRDB", "DatabaseKitGRDBTestSupport"]),
+        .macro(name: "DatabaseKitGRDBMacrosPlugin", dependencies: macroPluginDependencies),
         .testTarget(
-            name: "AmphoraKitMacrosTests",
+            name: "DatabaseKitGRDBMacrosTests",
             dependencies: [
-                "AmphoraKitMacros",
-                "AmphoraKitMacrosPlugin",
-                "AmphoraKitTestSupport",
+                "DatabaseKitGRDB",
+                "DatabaseKitGRDBMacrosPlugin",
+                "DatabaseKitGRDBTestSupport",
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
-            ]
+            ],
+            exclude: ["Fixtures"]
         )
-    ]
+    ] + coreDataTargets
 )
