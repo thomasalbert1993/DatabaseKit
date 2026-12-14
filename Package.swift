@@ -61,6 +61,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "DatabaseKit"),
+        .testTarget(name: "DatabaseKitTests", dependencies: ["DatabaseKit"]),
 
         // GRDB
         .target(
