@@ -118,6 +118,12 @@ open class DatabaseEntity: Hashable, CustomStringConvertible {
     open func didSaveStorage() {
     }
 
+    /// Reads the object's columns again from its row, at every level of the hierarchy: what the
+    /// view context does when a work changed the row. The loaded values become the current ones.
+    /// Overridden by the generated code of every `@Entity` class of the hierarchy.
+    open func reloadStorage(from row: Row) throws {
+    }
+
     /// The stored value of a column, by storage key, at any level of the hierarchy: the read side
     /// of `update(with:)`. Overridden by the generated code; `nil` for an unknown key.
     open func storageValue(forKey key: String) -> Any? {

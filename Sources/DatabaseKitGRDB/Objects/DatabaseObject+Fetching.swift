@@ -46,7 +46,9 @@ extension IdentifiableDatabaseObject where Self: DatabaseEntity {
     /// How many rows a query matches, at most `limit`.
     static func countRows(_ query: Query?, limit: Int?, in context: DatabaseContext<Schema>) throws -> Int {
         let select = selectFragment(query, sortedBy: [], limit: limit, selecting: "1", in: context)
-        return try Int.fetchOne(try context.graph.db, sql: "SELECT COUNT(*) FROM (\(select.sql))", arguments: select.arguments) ?? 0
+        return try context.graph.withConnection { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM (\(select.sql))", arguments: select.arguments) ?? 0
+        }
     }
 
 

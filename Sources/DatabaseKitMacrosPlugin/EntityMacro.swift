@@ -149,7 +149,7 @@ struct EntityModel {
         "observationInfo", "isProxy", "isZombie", "nilIfZombie", "didUpdate", "entityName", "idKey",
         "stored", "deleted", "inserted", "updated", "fault", "didCreate", "isSoftDeleted", "nilIfSoftDeleted",
         "graph", "isDirty", "record", "reference", "databaseContext", "markDirty", "encodeStorage",
-        "hasStorageChanges", "didSaveStorage", "storageValue", "setStorageValue", "cascadeDeletion"
+        "hasStorageChanges", "didSaveStorage", "reloadStorage", "storageValue", "setStorageValue", "cascadeDeletion"
     ]
 
     /// Class members a generated field would clash with.
@@ -750,6 +750,13 @@ struct EntityModel {
         \(access)override func didSaveStorage() {
             super.didSaveStorage()
             \(loaded) = \(property)
+        }
+        """))
+        declarations.append(DeclSyntax(stringLiteral: """
+        \(access)override func reloadStorage(from row: GRDB.Row) throws {
+            try super.reloadStorage(from: row)
+            \(loaded) = try Record(row: row)
+            \(property) = \(loaded)
         }
         """))
         // The values by key: the read side of `stored`, the write side of `update(with:)`

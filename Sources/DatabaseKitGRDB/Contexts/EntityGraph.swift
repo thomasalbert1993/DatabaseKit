@@ -9,9 +9,12 @@ import GRDB
 /// included in a fetch): what a relationship or a request reads is the graph's state. The
 /// transaction still commits only once the work returned, and rolls back when it throws.
 ///
-/// Not `Sendable`, not meant to leave the connection's access: `invalidate()` cuts it from the
-/// connection when the work returns, after which any access through an entity traps. The generated
-/// code of `@Entity` calls its public members; the rest is the runtime's.
+/// A work's graph holds the work's connection: not `Sendable`, not meant to leave the connection's
+/// access, `invalidate()` cuts it from the connection when the work returns, after which any
+/// access through an entity traps. The view context's graph is *detached*: it holds no connection,
+/// reads in a short read of the database each time it needs one, writes in a transaction of its
+/// own, and lives as long as the store (see `Database.viewContext`). The generated code of
+/// `@Entity` calls its public members; the rest is the runtime's.
 public final class EntityGraph {
 
     /// Creates the graph on a connection.
@@ -26,10 +29,35 @@ public final class EntityGraph {
         readOnly: Bool,
         logger: (any DatabaseLogging)?
     ) {
-        self.connection = db
+        self.access = .connection(db)
         self.registry = registry
         self.isReadOnly = readOnly
         self.logger = logger
+    }
+
+    /// Creates a detached graph, the view context's: no connection held, each read opened on the
+    /// store when needed.
+    ///
+    /// - Parameter store: How the graph reaches the store.
+    /// - Parameter registry: The schema's entities.
+    /// - Parameter logger: Where the failures the getters can't throw are logged.
+    init(
+        detached store: DetachedStore,
+        registry: EntityRegistry,
+        logger: (any DatabaseLogging)?
+    ) {
+        self.access = .detached(store)
+        self.registry = registry
+        self.isReadOnly = false
+        self.logger = logger
+    }
+
+    /// How a detached graph reaches its store.
+    struct DetachedStore {
+        /// The store's writer, read and written through; throws when the store isn't open.
+        let writer: () throws -> any DatabaseWriter
+        /// Whether the store the graph was made for is still the open one (no `clear()` since).
+        let isCurrent: () -> Bool
     }
 
     /// Whether the work is a read: nothing is ever saved, a change traps.
@@ -42,17 +70,53 @@ public final class EntityGraph {
     /// The schema's entities.
     public let registry: EntityRegistry
 
-    /// Whether the work returned: the graph's objects are zombies.
+    /// Whether the graph is detached (the view context's): it holds no connection.
+    public var isDetached: Bool {
+        if case .detached = access {
+            return true
+        }
+        return false
+    }
+
+    /// Whether the work returned, or (the view context's graph) the store was cleared since: the
+    /// graph's objects are zombies.
     public var isInvalidated: Bool {
-        connection == nil
+        switch access {
+            case .connection:
+                return false
+            case .detached(let store):
+                return !store.isCurrent()
+            case .invalidated:
+                return true
+        }
     }
 
     /// The connection, the pending changes written to it first. Traps once the work returned.
+    ///
+    /// - Throws: `DatabaseError.connectionUnavailable` for a detached graph (the view context's),
+    ///   which holds no connection to hand out: `withConnection(_:)` runs on one.
     public var db: GRDB.Database {
         get throws {
-            try saveChanges()
-            return liveConnection
+            switch access {
+                case .connection(let db):
+                    try saveChanges()
+                    return db
+                case .detached(let store):
+                    checkCurrent(store)
+                    throw DatabaseError.connectionUnavailable
+                case .invalidated:
+                    trapInvalidated()
+            }
         }
+    }
+
+    /// Runs a body on a connection, the pending changes written first: the work's connection, or,
+    /// for a detached graph, a read of the store — in the write transaction of its pending changes
+    /// when it has some, so that the body reads them.
+    ///
+    /// - Throws: The failure of the pending changes' write, or whatever the body throws.
+    public func withConnection<T>(_ body: (GRDB.Database) throws -> T) throws -> T {
+        try withConnection(flushing: true, body)
     }
 
 
@@ -79,9 +143,11 @@ public final class EntityGraph {
         if let known = objects[key] {
             return known.isDeleted ? nil : known
         }
-        let db = try self.db
         let idKey = registry.idKey(ofTable: table)
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) = ?", arguments: [id]) else {
+        let row = try withConnection { db in
+            try Row.fetchOne(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) = ?", arguments: [id])
+        }
+        guard let row else {
             return nil
         }
         return try register(row: row, table: table)
@@ -95,7 +161,9 @@ public final class EntityGraph {
         sql: String,
         arguments: StatementArguments = StatementArguments()
     ) throws -> [E] {
-        let rows = try Row.fetchAll(try db, sql: sql, arguments: arguments)
+        let rows = try withConnection { db in
+            try Row.fetchAll(db, sql: sql, arguments: arguments)
+        }
         return try rows.compactMap { try object(E.self, row: $0) }
     }
 
@@ -139,7 +207,10 @@ public final class EntityGraph {
         let key = RelationKey(table: Owner.tableName, id: owner.databaseIdentity, relation: relation.name, targetTable: Target.tableName)
         if relatedIDs[key] == nil {
             do {
-                relatedIDs[key] = try relation.targetIDs(ownerID: owner.databaseIdentity, registry: registry, in: try db)
+                let ownerID = owner.databaseIdentity
+                relatedIDs[key] = try withConnection { db in
+                    try relation.targetIDs(ownerID: ownerID, registry: registry, in: db)
+                }
             } catch {
                 record(error)
                 return []
@@ -182,18 +253,22 @@ public final class EntityGraph {
             case .inverse:
                 preconditionFailure("An inverse resolves to a foreign key or a join")
         }
-        let db = try self.db
         let ownerID = owner.databaseIdentity
-        let stored = try DatabaseValue.fetchSet(db, sql: "SELECT \(join.targetKey.quotedDatabaseIdentifier) FROM \(join.name.quotedDatabaseIdentifier) WHERE \(join.ownerKey.quotedDatabaseIdentifier) = ?", arguments: [ownerID])
+        let stored = try withConnection { db in
+            try DatabaseValue.fetchSet(db, sql: "SELECT \(join.targetKey.quotedDatabaseIdentifier) FROM \(join.name.quotedDatabaseIdentifier) WHERE \(join.ownerKey.quotedDatabaseIdentifier) = ?", arguments: [ownerID])
+        }
         let wanted = targets.map(\.databaseIdentity)
         guard stored != Set(wanted) else {
             return // the same targets: not a change
         }
-        try db.execute(sql: "DELETE FROM \(join.name.quotedDatabaseIdentifier) WHERE \(join.ownerKey.quotedDatabaseIdentifier) = ?", arguments: [ownerID])
-        for target in wanted {
-            try db.execute(sql: "INSERT OR IGNORE INTO \(join.name.quotedDatabaseIdentifier) (\(join.ownerKey.quotedDatabaseIdentifier), \(join.targetKey.quotedDatabaseIdentifier)) VALUES (?, ?)", arguments: [ownerID, target])
+        // The view context writes the join at once, in a transaction of its own
+        try withWriteConnection { db in
+            try db.execute(sql: "DELETE FROM \(join.name.quotedDatabaseIdentifier) WHERE \(join.ownerKey.quotedDatabaseIdentifier) = ?", arguments: [ownerID])
+            for target in wanted {
+                try db.execute(sql: "INSERT OR IGNORE INTO \(join.name.quotedDatabaseIdentifier) (\(join.ownerKey.quotedDatabaseIdentifier), \(join.targetKey.quotedDatabaseIdentifier)) VALUES (?, ?)", arguments: [ownerID, target])
+            }
+            didWrite = true
         }
-        didWrite = true
         forgetRelations(ofTable: Owner.tableName)
         forgetRelations(ofTable: Target.tableName)
     }
@@ -277,15 +352,17 @@ public final class EntityGraph {
     }
 
     /// Deletes the rows of a table a condition matches: the loaded ones through the graph (what
-    /// goes with them too), the others by one `DELETE` now.
+    /// goes with them too), the others by one `DELETE` now — in the view context, in a
+    /// transaction of its own, its pending changes written with it.
     public func deleteAll(
         table: String,
         where condition: SQLFragment
     ) throws {
         precondition(!isReadOnly, "A read context can't delete from \(table)")
-        let db = try self.db
         let idKey = registry.idKey(ofTable: table)
-        let ids = try DatabaseValue.fetchAll(db, sql: "SELECT \(idKey.quotedDatabaseIdentifier) FROM \(table.quotedDatabaseIdentifier) WHERE \(condition.sql)", arguments: condition.arguments)
+        let ids = try withConnection { db in
+            try DatabaseValue.fetchAll(db, sql: "SELECT \(idKey.quotedDatabaseIdentifier) FROM \(table.quotedDatabaseIdentifier) WHERE \(condition.sql)", arguments: condition.arguments)
+        }
         var unloaded = [DatabaseValue]()
         for id in ids {
             if let known = objects[ObjectKey(table: table, id: id)] {
@@ -294,10 +371,14 @@ public final class EntityGraph {
                 unloaded.append(id)
             }
         }
-        for chunk in unloaded.chunked(by: Self.queryChunkSize) {
-            didWrite = true
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
-            try db.execute(sql: "DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) IN (\(placeholders))", arguments: StatementArguments(chunk))
+        if !unloaded.isEmpty {
+            try withWriteConnection { db in
+                for chunk in unloaded.chunked(by: Self.queryChunkSize) {
+                    didWrite = true
+                    let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+                    try db.execute(sql: "DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) IN (\(placeholders))", arguments: StatementArguments(chunk))
+                }
+            }
         }
         forgetRelations(ofTable: table)
     }
@@ -341,45 +422,115 @@ public final class EntityGraph {
     /// deletes, each in the tables' order (the deletes reversed). Rethrows the failure of a lazy
     /// load met by a getter (which can't throw), so that a work that read a broken relationship
     /// doesn't save.
+    ///
+    /// A detached graph (the view context's) writes them in a write transaction of its own,
+    /// committed before this returns: they are saved. When the transaction fails, nothing of it
+    /// is kept and the changes stay pending; a getter's failure is thrown once, then forgotten.
     public func saveChanges() throws {
         if let failure {
+            if isDetached {
+                self.failure = nil
+            }
             throw failure
         }
         guard !pending.isEmpty else {
             return
         }
-        let changes = pending.sorted { rank(of: $0) < rank(of: $1) }
-        pending.removeAll()
-        let db = liveConnection
-        for entity in changes where entity.isInserted && !entity.isDeleted {
-            try persistInsert(entity, in: db)
-            didWrite = true
-        }
-        for entity in changes where !entity.isInserted && !entity.isDeleted {
-            if try persistUpdateIfChanged(entity, in: db) {
-                didWrite = true
-            }
-        }
-        for entity in changes.reversed() where entity.isDeleted {
-            if !entity.isInserted {
-                try persistDelete(entity, in: db)
-                didWrite = true
-            }
-            if let key = key(of: entity) {
-                objects[key] = nil
-            }
+        switch access {
+            case .connection(let db):
+                commit(try writePending(on: db))
+            case .detached(let store):
+                checkCurrent(store)
+                if let held = heldConnection {
+                    uncommitted.append(try writePending(on: held))
+                } else {
+                    try writeTransaction(store) { _ in }
+                }
+            case .invalidated:
+                trapInvalidated()
         }
     }
 
-    /// Cuts the graph from its connection (the work returned): the objects are released, a later
-    /// access through an entity traps.
+    /// Cuts the graph from its connection (the work returned, or the view context was replaced):
+    /// the objects are released, a later access through an entity traps.
     func invalidate() {
-        connection = nil
+        access = .invalidated
         objects.removeAll()
         relatedIDs.removeAll()
         pending.removeAll()
+        uncommitted.removeAll()
         sessionObjects.removeAll()
     }
+
+    /// The identifiers of the rows the work wrote, by table: what the view context reads again
+    /// once the work committed.
+    private(set) var writtenRows: [String: Set<DatabaseValue>] = [:]
+
+
+    //-------------------
+    // MARK: Refresh
+    //-------------------
+
+    /// Brings a detached graph (the view context's) up to date with a write committed by a work,
+    /// as Core Data merges a background save into the view context: the cached to-many
+    /// relationships of the tables touched forgotten, every loaded object whose row changed read
+    /// again, and the one whose row is gone marked deleted (a zombie). An object with pending
+    /// changes keeps them; an inserted one not saved yet is left alone. A failure is logged.
+    func merge(_ changes: StoreChanges) {
+        guard case .detached(let store) = access, store.isCurrent(), !changes.isEmpty else {
+            return
+        }
+        for table in changes.tables {
+            forgetRelations(ofTable: table)
+        }
+        var stale = [String: [DatabaseEntity]]()
+        for (key, object) in objects where !object.isInserted && !object.isDeleted {
+            if changes.unknownTables.contains(key.table) || changes.rows[key.table]?.contains(key.id) == true {
+                stale[key.table, default: []].append(object)
+            }
+        }
+        guard !stale.isEmpty else {
+            return
+        }
+        do {
+            let rows = try store.writer().read { db in
+                var rows = [String: [DatabaseValue: Row]]()
+                for (table, entities) in stale {
+                    let idKey = registry.idKey(ofTable: table)
+                    for chunk in entities.map(\.identityKey).chunked(by: Self.queryChunkSize) {
+                        let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+                        let fetched = try Row.fetchAll(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) IN (\(placeholders))", arguments: StatementArguments(chunk))
+                        for row in fetched {
+                            rows[table, default: [:]][row[idKey]] = row
+                        }
+                    }
+                }
+                return rows
+            }
+            for (table, entities) in stale {
+                for entity in entities {
+                    let hasPendingChanges = pending.contains { $0 === entity }
+                    if let row = rows[table]?[entity.identityKey] {
+                        guard !hasPendingChanges else {
+                            continue // the context's own changes trump the store's
+                        }
+                        try entity.reloadStorage(from: row)
+                        entity.isDirty = false
+                        pending.removeAll { $0 === entity }
+                    } else {
+                        // The row is gone: the object is deleted, as Core Data's after a merge
+                        pending.removeAll { $0 === entity }
+                        entity.isDeleted = true
+                        objects[ObjectKey(table: table, id: entity.identityKey)] = nil
+                    }
+                }
+                forgetRelations(ofTable: table)
+            }
+        } catch {
+            logger?.error("Failed to refresh the view context", error)
+        }
+    }
+
 
     /// An object kept for the work by a type that needs one per context, made on the first request.
     public func sessionObject<T: AnyObject>(
@@ -420,7 +571,33 @@ public final class EntityGraph {
         let targetTable: String
     }
 
-    private var connection: GRDB.Database?
+    private enum Access {
+        /// A work's: its connection, valid for the work only.
+        case connection(GRDB.Database)
+        /// The view context's: no connection held.
+        case detached(DetachedStore)
+        /// The work returned, or the view context was replaced.
+        case invalidated
+    }
+
+    /// The changes a write took from `pending`, executed but not committed yet.
+    private struct WrittenChanges {
+        /// The entities taken from `pending`, put back when the transaction fails (detached).
+        var taken: [DatabaseEntity] = []
+        /// The entities whose row was inserted or updated.
+        var saved: [DatabaseEntity] = []
+        /// The entities whose row was deleted, or that were inserted and deleted before a write.
+        var deleted: [DatabaseEntity] = []
+        /// Whether a statement ran.
+        var didWrite = false
+    }
+
+    private var access: Access
+    /// The connection of the detached graph's write transaction while it runs: what its reads use
+    /// meanwhile (a read of the store from inside the write would not be reentrant).
+    private var heldConnection: GRDB.Database?
+    /// The writes of the detached graph's transaction, applied to the objects once it commits.
+    private var uncommitted: [WrittenChanges] = []
     private let logger: (any DatabaseLogging)?
     /// The identity map: one object per row, keyed by table (a hierarchy shares one) and identifier.
     private var objects: [ObjectKey: DatabaseEntity] = [:]
@@ -437,11 +614,164 @@ public final class EntityGraph {
     /// statements stay short).
     private static let queryChunkSize = 500
 
-    private var liveConnection: GRDB.Database {
-        guard let connection else {
-            preconditionFailure("The context's work returned: its entities can't be used anymore")
+    /// Runs a body on a connection: the work's, the detached graph's write transaction while it
+    /// runs, or a read of the store. With `flushing`, the pending changes are written first — for
+    /// a detached graph, in a write transaction the body then reads in.
+    private func withConnection<T>(
+        flushing: Bool,
+        _ body: (GRDB.Database) throws -> T
+    ) throws -> T {
+        switch access {
+            case .connection(let db):
+                if flushing {
+                    try saveChanges()
+                }
+                return try body(db)
+            case .detached(let store):
+                checkCurrent(store)
+                if let held = heldConnection {
+                    if flushing {
+                        try saveChanges()
+                    }
+                    return try body(held)
+                }
+                if flushing && (!pending.isEmpty || failure != nil) {
+                    if let failure {
+                        self.failure = nil
+                        throw failure
+                    }
+                    return try writeTransaction(store, body)
+                }
+                return try store.writer().read(body)
+            case .invalidated:
+                trapInvalidated()
         }
-        return connection
+    }
+
+    /// Runs a body that writes on a connection, the pending changes written first: the work's,
+    /// or, for a detached graph, a write transaction of its own, committed before this returns.
+    private func withWriteConnection<T>(_ body: (GRDB.Database) throws -> T) throws -> T {
+        switch access {
+            case .connection, .invalidated:
+                return try withConnection(flushing: true, body)
+            case .detached(let store):
+                checkCurrent(store)
+                if heldConnection != nil {
+                    return try withConnection(flushing: true, body)
+                }
+                if let failure {
+                    self.failure = nil
+                    throw failure
+                }
+                return try writeTransaction(store, body)
+        }
+    }
+
+    /// The write transaction of a detached graph: its pending changes written, then the body run
+    /// on the same connection. Once committed the written objects are saved and the graph has no
+    /// changes; when it fails, the changes it took are pending again.
+    private func writeTransaction<T>(
+        _ store: DetachedStore,
+        _ body: (GRDB.Database) throws -> T
+    ) throws -> T {
+        precondition(heldConnection == nil, "The view context's write transaction is not reentrant")
+        let result: T
+        do {
+            result = try store.writer().write { db in
+                heldConnection = db
+                defer { heldConnection = nil }
+                uncommitted.append(try writePending(on: db))
+                return try body(db)
+            }
+        } catch {
+            pending = uncommitted.flatMap(\.taken) + pending
+            uncommitted.removeAll()
+            throw error
+        }
+        for written in uncommitted {
+            commit(written)
+        }
+        uncommitted.removeAll()
+        didWrite = false // committed: saved, as `save()` does
+        return result
+    }
+
+    /// Executes the pending changes' statements on a connection, the objects left as they are:
+    /// `commit(_:)` marks them saved once the statements (and, detached, the transaction) succeed.
+    private func writePending(on db: GRDB.Database) throws -> WrittenChanges {
+        var written = WrittenChanges()
+        guard !pending.isEmpty else {
+            return written
+        }
+        // Once each: an object can be noted again before it was written
+        var seen = Set<ObjectIdentifier>()
+        let changes = pending
+            .filter { seen.insert(ObjectIdentifier($0)).inserted }
+            .sorted { rank(of: $0) < rank(of: $1) }
+        pending.removeAll()
+        written.taken = changes
+        do {
+            for entity in changes where entity.isInserted && !entity.isDeleted {
+                try persistInsert(entity, in: db)
+                written.saved.append(entity)
+                written.didWrite = true
+            }
+            for entity in changes where !entity.isInserted && !entity.isDeleted {
+                if try persistUpdateIfChanged(entity, in: db) {
+                    written.saved.append(entity)
+                    written.didWrite = true
+                }
+            }
+            for entity in changes.reversed() where entity.isDeleted {
+                if !entity.isInserted {
+                    try persistDelete(entity, in: db)
+                    written.didWrite = true
+                }
+                written.deleted.append(entity)
+            }
+        } catch {
+            if isDetached {
+                pending = changes + pending
+            }
+            throw error
+        }
+        return written
+    }
+
+    /// Marks the objects of a write saved: the inserted and updated ones as stored, the deleted
+    /// ones out of the identity map. A work's graph keeps the rows for the view context's refresh.
+    private func commit(_ written: WrittenChanges) {
+        let recordsRows = !isDetached
+        for entity in written.saved {
+            entity.didSaveStorage()
+            entity.isInserted = false
+            entity.isDirty = false
+            if recordsRows, let key = key(of: entity) {
+                writtenRows[key.table, default: []].insert(key.id)
+            }
+        }
+        for entity in written.deleted {
+            guard let key = key(of: entity) else {
+                continue
+            }
+            if recordsRows && !entity.isInserted {
+                writtenRows[key.table, default: []].insert(key.id)
+            }
+            objects[key] = nil
+        }
+        if written.didWrite {
+            didWrite = true
+        }
+    }
+
+    private func checkCurrent(_ store: DetachedStore) {
+        if !store.isCurrent() {
+            preconditionFailure("The store was cleared: the view context's entities can't be used anymore")
+        }
+    }
+
+    private func trapInvalidated() -> Never {
+        preconditionFailure("The context's work returned: its entities can't be used anymore")
     }
 
     /// Wraps a row in the entity of its type (the hierarchy's type column read) and registers it.
@@ -478,7 +808,9 @@ public final class EntityGraph {
         do {
             for chunk in missing.chunked(by: Self.queryChunkSize) {
                 let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
-                let rows = try Row.fetchAll(liveConnection, sql: "SELECT * FROM \(E.tableName.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) IN (\(placeholders))", arguments: StatementArguments(chunk))
+                let rows = try withConnection(flushing: false) { db in
+                    try Row.fetchAll(db, sql: "SELECT * FROM \(E.tableName.quotedDatabaseIdentifier) WHERE \(idKey.quotedDatabaseIdentifier) IN (\(placeholders))", arguments: StatementArguments(chunk))
+                }
                 for row in rows {
                     _ = try register(row: row, table: E.tableName)
                 }
@@ -523,9 +855,6 @@ public final class EntityGraph {
             sql: "INSERT INTO \(type.tableName.quotedDatabaseIdentifier) (\(columns.map { $0.quotedDatabaseIdentifier }.joined(separator: ", "))) VALUES (\(placeholders))",
             arguments: StatementArguments(columns.map { values[$0] ?? .null })
         )
-        entity.didSaveStorage()
-        entity.isInserted = false
-        entity.isDirty = false
     }
 
     private func persistUpdateIfChanged(_ entity: DatabaseEntity, in db: GRDB.Database) throws -> Bool {
@@ -543,8 +872,6 @@ public final class EntityGraph {
             sql: "UPDATE \(type.tableName.quotedDatabaseIdentifier) SET \(assignments.map { "\($0.quotedDatabaseIdentifier) = ?" }.joined(separator: ", ")) WHERE \(idKey.quotedDatabaseIdentifier) = ?",
             arguments: StatementArguments(assignments.map { values[$0] ?? .null }) + [entity.identityKey]
         )
-        entity.didSaveStorage()
-        entity.isDirty = false
         return true
     }
 

@@ -35,4 +35,8 @@ public enum DatabaseError: Error, Equatable, Sendable {
     /// The `inverseKey:` of a relationship names neither a column nor a many-to-many relationship
     /// of the targets (GRDB): a typo, checked when the database is set up.
     case unknownInverseKey(entity: String, relationship: String, key: String)
+
+    /// The context holds no connection to hand out (GRDB's view context): its `db` can't be read,
+    /// `withConnection(_:)` runs a body on one.
+    case connectionUnavailable
 }

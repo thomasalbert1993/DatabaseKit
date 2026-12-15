@@ -162,6 +162,12 @@ public final class Note: DatabaseEntity, IdentifiableDatabaseObject {
         loadedRecord = record
     }
 
+    public override func reloadStorage(from row: GRDB.Row) throws {
+        try super.reloadStorage(from: row)
+        loadedRecord = try Record(row: row)
+        record = loadedRecord
+    }
+
     public override func storageValue(forKey key: String) -> Any? {
         switch key {
             case "a_id":

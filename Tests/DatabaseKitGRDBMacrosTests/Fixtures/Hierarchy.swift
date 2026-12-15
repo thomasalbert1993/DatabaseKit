@@ -80,6 +80,12 @@ class Asset: DatabaseEntity, IdentifiableDatabaseObject, SoftDeletable {
         loadedRecord = record
     }
 
+    override func reloadStorage(from row: GRDB.Row) throws {
+        try super.reloadStorage(from: row)
+        loadedRecord = try Record(row: row)
+        record = loadedRecord
+    }
+
     override func storageValue(forKey key: String) -> Any? {
         switch key {
             case "a_id":
@@ -410,6 +416,12 @@ final class Lens: Asset {
     override func didSaveStorage() {
         super.didSaveStorage()
         loadedLensRecord = lensRecord
+    }
+
+    override func reloadStorage(from row: GRDB.Row) throws {
+        try super.reloadStorage(from: row)
+        loadedLensRecord = try Record(row: row)
+        lensRecord = loadedLensRecord
     }
 
     override func storageValue(forKey key: String) -> Any? {

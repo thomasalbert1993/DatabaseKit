@@ -336,7 +336,54 @@ let count = try await database.enqueueBackgroundTaskAndSave(label: "import") { c
   tasks; `clear()` abandons the queued tasks of its own database and waits for the running ones.
   Databases given the same `DatabaseQueues` share their labels.
 - GRDB: one write at a time, reads concurrent; `label:` and `priority:` are accepted and ignored.
-  The objects of a task are zombies once it returned: keep a `reference`.
+  The objects of a task are zombies once it returned: keep a `reference`, or read them in the view
+  context.
+
+## The view context
+
+`database.viewContext` is the main actor's context on both engines: its objects stay valid across
+`await`s and tasks, its changes are written by `save()`, and the background writes refresh it.
+
+```swift
+@MainActor
+func show(_ id: Note.ID) async throws {
+    let context = database.viewContext
+    let note = try Note.fetch(id: id, in: context)
+    try await database.enqueueBackgroundTaskAndSave { context in
+        try Note.fetch(id: id, in: context).title = "Renamed"
+    }
+    await database.refreshedViewContext()                   // GRDB only: the refresh delivered
+    print(note.title, note.tags.count)                      // "Renamed", read lazily
+    note.isPinned = true
+    try context.save()
+}
+```
+
+Core Data's is the container's main-queue context, merging the background saves. GRDB's holds no
+connection and has its own rules:
+
+- **Main actor.** `viewContext` is `@MainActor`; made on the first request, once per opened store.
+  After a `clear()` a new one replaces it and the former one's objects are zombies, as Core Data's
+  after a reset.
+- **Lazy reads.** Each lookup, relationship or fetch the context needs runs a short synchronous read
+  of the store on the main actor. `context.db` throws `DatabaseError.connectionUnavailable`;
+  `context.withConnection { db in … }` runs raw SQL in a read (in every context).
+- **Saved before a query.** Changes are tracked as in a work and `save()` commits them in one
+  transaction. A fetch, a count, a relationship read or a lookup of a row not loaded yet writes the
+  pending changes first, in the transaction it reads in: the changes are written at the latest when
+  the context next reads, as if saved (Core Data includes them unsaved). A many-to-many change and the
+  rows of a batch delete not loaded are written at once, with the pending changes. A failed save rolls back and leaves the changes pending.
+- **Refreshed after the background writes.** When a work's write commits, the context forgets the
+  to-many relationships of the tables touched, reloads the columns of the loaded objects whose row
+  changed — those with pending changes keep them — and deletes those whose row is gone (zombies).
+  Rows changed without the work's objects (a batch delete, a foreign key set to `NULL`, raw SQL in
+  the work) reload every loaded object of their table. A write made on the main thread
+  (`performAndSave`) refreshes the context before returning; one made elsewhere schedules the
+  refresh on the main actor, in order, and `refreshedViewContext()` awaits it. Writes through
+  `database.writer` directly don't refresh it.
+- **Not reentrant.** A view context's read inside a work running synchronously on the main thread
+  (`performAndSave { … viewObject.tags … }`) would open a read inside the write: GRDB traps. Read
+  what the work needs inside the work.
 
 ## Observing
 
@@ -395,7 +442,8 @@ finds; each host declares the entities' schema its own way. What to know:
 | Entities | `NSManagedObject` subclasses, `@NSManaged` storage | `DatabaseEntity` subclasses, a generated `Record` |
 | Hierarchies | parent entities in the model | `typeColumn:` / `typeValue:` / `parent:`, one table |
 | Predicates | `NSPredicate` | SQL |
-| View context, `FetchController` | yes | none: `ValueObservation` |
+| View context | merged by Core Data | lazy reads, saved before a query, refreshed after each work's write |
+| `FetchController` | yes | none: `ValueObservation` |
 | Queues | serial by label, priorities | GRDB's writer |
 | Contexts | typed by schema | typed by schema |
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.5.0 — 2026-12-15
+
+A view context on GRDB, as on Core Data: the same code keeps its objects across `await`s on both
+engines.
+
+- `Database.viewContext` (GRDB), `@MainActor`: a context made once per opened store, whose objects
+  stay valid until a `clear()` replaces it. Its graph holds no connection: each read it needs runs
+  a short synchronous read of the store. `save()` commits its changes in one transaction; a query,
+  a relationship read or a lookup of a row not loaded writes the pending changes first (they are
+  written at the latest when it next reads, as if saved); a many-to-many change or the rows of a
+  batch delete not loaded are written at once; a failed save leaves the changes pending.
+- The view context is refreshed when a work's write commits, as Core Data merges a background
+  save: the to-many relationships of the tables touched read again, the loaded objects whose row
+  changed reloaded (unless they have pending changes), those whose row is gone deleted (zombies).
+  The rows a work changed without its objects — a batch delete, a foreign key set to `NULL`, raw
+  SQL — reload the loaded objects of their table. A write on the main thread refreshes it before
+  returning; another schedules the refresh on the main actor, awaited by `refreshedViewContext()`.
+- `DatabaseContext.withConnection(_:)` runs raw SQL in every context; `db` throws the new
+  `DatabaseError.connectionUnavailable` in the view context. `DatabaseContext.isViewContext`,
+  `EntityGraph.isDetached`, `EntityGraph.withConnection(_:)`.
+- `@Entity` (GRDB) generates `reloadStorage(from:)`, the columns read again from a row.
+- GRDB: a saved context has no changes, as Core Data's — `hasChanges` is `false` after `save()`,
+  while a query's flush of the pending changes isn't a save and leaves it `true` in a work.
+
 ## 2.4.1 — 2026-12-15
 
 - GRDB: deleting an entity clears the to-one columns naming it on the objects already loaded in the
