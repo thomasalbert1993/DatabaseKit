@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.7.0 — 2026-12-15
+
+- GRDB: the text operators honour `.diacriticInsensitive`, and `.caseInsensitive` beyond ASCII, as Core Data's
+  `[cd]`: both sides folded with Foundation's `folding(options:locale:)` (`DATABASEKIT_FOLD`, registered on every
+  connection of a `Database`; `Database.foldFunction` for a bare connection). `.matches` ignores the case through
+  `(?i)` and the diacritics by folding. `.hasPrefix` / `.hasSuffix` count the length in Unicode scalars, as SQLite's
+  `substr` does (an accented prefix no longer missed).
+- GRDB: an entity's identifier changed (its id column set, a local object given its server's) is persisted: the row
+  re-keyed, the to-one columns and the join tables naming it updated in the same flush (the foreign keys don't
+  cascade updates), the identity map and the loaded objects naming it following — those not written by the flush
+  left without changes. An identifier can't be given to two loaded objects.
+
 ## 2.6.0 — 2026-12-15
 
 - `Database.observeWillSave(_:)`, on both engines: a handler called whenever a context of the

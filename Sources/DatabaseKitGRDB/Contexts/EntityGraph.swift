@@ -729,6 +729,13 @@ public final class EntityGraph {
         pending.removeAll()
         written.taken = changes
         do {
+            // The identifiers changed first (`assignID`): the stored rows and the rows naming them re-keyed, the
+            // objects too, so that the rows written next name the new identifiers
+            for entity in changes where !entity.isDeleted {
+                if try rekeyIfNeeded(entity, writing: !entity.isInserted, in: db, changes: changes) {
+                    written.didWrite = true
+                }
+            }
             for entity in changes where entity.isInserted && !entity.isDeleted {
                 try persistInsert(entity, in: db)
                 written.saved.append(entity)
@@ -974,6 +981,97 @@ public final class EntityGraph {
             arguments: StatementArguments(assignments.map { values[$0] ?? .null }) + [entity.identityKey]
         )
         return true
+    }
+
+    /// Re-keys an entity whose identifier changed since it was loaded or inserted (core-swift's `assignID`, a project
+    /// given its server's identifier): its row's primary key updated, the columns and join tables naming it updated in
+    /// the same statement batch (the foreign keys are deferred and don't cascade the updates), then the identity map
+    /// and the loaded objects naming it follow — those not written by this flush marked saved, the database holding
+    /// their new value already.
+    ///
+    /// - Parameter entity: The entity.
+    /// - Parameter writing: Whether its row is stored (an inserted one is only re-keyed in the graph).
+    /// - Parameter db: The connection.
+    /// - Parameter changes: The objects written by this flush.
+    ///
+    /// - Returns: Whether a statement ran.
+    private func rekeyIfNeeded(
+        _ entity: DatabaseEntity,
+        writing: Bool,
+        in db: GRDB.Database,
+        changes: [DatabaseEntity]
+    ) throws -> Bool {
+        guard let type = type(of: entity) as? DatabaseEntity.Type else {
+            return false
+        }
+        let table = type.tableName
+        let idKey = registry.idKey(ofTable: table)
+        var values: [String: DatabaseValue] = [:]
+        try entity.encodeStorage(into: &values)
+        let oldID = entity.identityKey
+        guard let newID = values[idKey], newID != oldID else {
+            return false
+        }
+        precondition(objects[ObjectKey(table: table, id: newID)] == nil, "\(type) '\(newID)' is already loaded: an identifier can't be given twice")
+
+        if writing {
+            try db.execute(sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(idKey.quotedDatabaseIdentifier) = ? WHERE \(idKey.quotedDatabaseIdentifier) = ?", arguments: [newID, oldID])
+            for other in registry.tables {
+                for column in other.columns where column.references == table {
+                    try db.execute(sql: "UPDATE \(other.name.quotedDatabaseIdentifier) SET \(column.name.quotedDatabaseIdentifier) = ? WHERE \(column.name.quotedDatabaseIdentifier) = ?", arguments: [newID, oldID])
+                }
+            }
+            for join in registry.joinTables {
+                if join.ownerTable == table {
+                    try db.execute(sql: "UPDATE \(join.name.quotedDatabaseIdentifier) SET \(join.ownerKey.quotedDatabaseIdentifier) = ? WHERE \(join.ownerKey.quotedDatabaseIdentifier) = ?", arguments: [newID, oldID])
+                }
+                if join.targetTable == table {
+                    try db.execute(sql: "UPDATE \(join.name.quotedDatabaseIdentifier) SET \(join.targetKey.quotedDatabaseIdentifier) = ? WHERE \(join.targetKey.quotedDatabaseIdentifier) = ?", arguments: [newID, oldID])
+                }
+            }
+            if !isDetached {
+                writtenRows[table, default: []].insert(oldID) // gone under its former identifier, for the view context
+            }
+        }
+
+        // The graph follows: the identity map, the loaded objects naming it, the relationships read
+        objects[ObjectKey(table: table, id: oldID)] = nil
+        objects[ObjectKey(table: table, id: newID)] = entity
+        entity.identityKey = newID
+        let newValue = String.fromDatabaseValue(newID)
+        var columnsByTable = [String: [String]]()
+        for other in registry.tables {
+            let columns = other.columns.filter { $0.references == table }.map(\.name)
+            if !columns.isEmpty {
+                columnsByTable[other.name] = columns
+            }
+        }
+        for (key, object) in objects where !object.isDeleted && object !== entity {
+            guard let columns = columnsByTable[key.table] else {
+                continue
+            }
+            var stored = [String: DatabaseValue]()
+            guard (try? object.encodeStorage(into: &stored)) != nil else {
+                continue
+            }
+            let naming = columns.filter { stored[$0] == oldID }
+            guard !naming.isEmpty else {
+                continue
+            }
+            let isWritten = changes.contains { $0 === object }
+            for column in naming {
+                object.setStorageValue(newValue, forKey: column)
+            }
+            if isWritten {
+                pending.removeAll { $0 === object } // noted by the change above: written by this flush
+            } else if writing {
+                object.didSaveStorage() // the database holds the new value already
+                object.isDirty = false
+                pending.removeAll { $0 === object }
+            } // else written by the next flush, with the entity's first one
+        }
+        relatedIDs.removeAll()
+        return writing
     }
 
     private func persistDelete(_ entity: DatabaseEntity, in db: GRDB.Database) throws {

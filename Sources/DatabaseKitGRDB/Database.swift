@@ -393,6 +393,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         var grdbConfiguration = Configuration()
         grdbConfiguration.prepareDatabase { db in
             db.add(function: Self.regexpFunction)
+            db.add(function: Self.foldFunction)
         }
         if let url = configuration.storeURL {
             if let seed = configuration.seedStoreURL, !FileManager.default.fileExists(atPath: url.path) {
@@ -422,6 +423,19 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
                 return false
             }
             return value.range(of: pattern, options: .regularExpression) != nil
+        }
+    }
+
+    /// `DATABASEKIT_FOLD(value, foldings)`: a text folded, its case (`1`) and/or diacritics (`2`) removed as Foundation
+    /// folds them, the function the text operators with options render to (`.caseInsensitive`,
+    /// `.diacriticInsensitive`, as Core Data's `[cd]`). Registered on every connection of a `Database`; a bare
+    /// connection (`DatabaseContext(unsafe:)`) adds it itself when needed.
+    public static var foldFunction: DatabaseFunction {
+        DatabaseFunction("DATABASEKIT_FOLD", argumentCount: 2, pure: true) { values in
+            guard let text = String.fromDatabaseValue(values[0]) else {
+                return nil as String?
+            }
+            return TextFolding(rawValue: Int.fromDatabaseValue(values[1]) ?? 0).fold(text)
         }
     }
 

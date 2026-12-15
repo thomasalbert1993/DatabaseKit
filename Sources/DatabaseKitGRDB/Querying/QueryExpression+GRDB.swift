@@ -104,26 +104,64 @@ extension MatchKind {
         }
     }
 
-    /// The text operators, case-sensitive unless asked otherwise (SQLite's `LIKE` ignores the
-    /// case: `GLOB` and `instr` keep it).
+    /// The text operators, case- and diacritic-sensitive unless asked otherwise, as Core Data's `[cd]`: both sides
+    /// folded by the function the database registers (`DATABASEKIT_FOLD`, see `Database.foldFunction`), the value
+    /// here with the same folding. The lengths are SQLite's, in Unicode scalars.
     private static func textFragment(_ key: String, _ textOperator: MatchTextOperator, _ text: String, _ options: TextOptions) -> SQLFragment {
-        let folded = options.isCaseInsensitive
-        let column = folded ? "lower(\(key))" : key
-        let value = folded ? text.lowercased() : text
+        let folding = TextFolding(options)
+        let column = folding.isEmpty ? key : "DATABASEKIT_FOLD(\(key), \(folding.rawValue))"
+        let value = folding.fold(text)
         switch textOperator {
             case .contains:
                 return SQLFragment("instr(\(column), ?) > 0", [value])
             case .hasPrefix:
-                return SQLFragment("substr(\(column), 1, ?) = ?", [value.utf8.count, value])
+                return SQLFragment("substr(\(column), 1, ?) = ?", [value.unicodeScalars.count, value])
             case .hasSuffix:
-                return SQLFragment("substr(\(column), -?) = ?", [value.utf8.count, value])
+                return SQLFragment("substr(\(column), -?) = ?", [value.unicodeScalars.count, value])
             case .like:
-                // `*` and `?` as wildcards: `GLOB`'s own, case-sensitive; folded through `lower`
+                // `*` and `?` as wildcards: `GLOB`'s own, on the folded sides
                 return SQLFragment("\(column) GLOB ?", [value])
             case .matches:
-                // The regular expression function the database registers (see `Database`)
-                return SQLFragment("DATABASEKIT_REGEXP(?, \(column))", [folded ? "(?i)" + text : text])
+                // The regular expression function the database registers (see `Database`): the case ignored by the
+                // expression (folding it would change its escapes, `\D` to `\d`), the diacritics by folding
+                let diacritics = folding.intersection(.diacriticInsensitive)
+                let folded = diacritics.isEmpty ? key : "DATABASEKIT_FOLD(\(key), \(diacritics.rawValue))"
+                let pattern = diacritics.fold(text)
+                return SQLFragment("DATABASEKIT_REGEXP(?, \(folded))", [folding.contains(.caseInsensitive) ? "(?i)" + pattern : pattern])
         }
+    }
+}
+
+/// The foldings of a text compared with options (see `TextOptions`): what `DATABASEKIT_FOLD` and the values compared
+/// with it ignore.
+struct TextFolding: OptionSet, Sendable {
+
+    let rawValue: Int
+
+    /// The case ignored.
+    static let caseInsensitive = TextFolding(rawValue: 1 << 0)
+
+    /// The diacritics ignored.
+    static let diacriticInsensitive = TextFolding(rawValue: 1 << 1)
+
+    init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    /// The foldings of some text options.
+    init(_ options: TextOptions) {
+        var folding = TextFolding()
+        if options.contains(.caseInsensitive) { folding.insert(.caseInsensitive) }
+        if options.contains(.diacriticInsensitive) { folding.insert(.diacriticInsensitive) }
+        self = folding
+    }
+
+    /// A text folded: its case and diacritics removed as asked, as Foundation folds them on every platform.
+    func fold(_ text: String) -> String {
+        var options = String.CompareOptions()
+        if contains(.caseInsensitive) { options.insert(.caseInsensitive) }
+        if contains(.diacriticInsensitive) { options.insert(.diacriticInsensitive) }
+        return options.isEmpty ? text : text.folding(options: options, locale: nil)
     }
 }
 

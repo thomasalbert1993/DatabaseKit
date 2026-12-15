@@ -238,7 +238,8 @@ final class Lens: Asset { … }
 
 A fetch on the root returns every row wrapped in its class; a sub-entity's fetch filters on its type
 values. `create` refuses an abstract entity; the identifier belongs to the root, another
-sub-entity's row holding it counts as taken.
+sub-entity's row holding it counts as taken. An identifier can change (a local object given its server's, its id column set): on GRDB
+the save re-keys the row and the rows naming it (to-one columns, join tables), and the loaded objects follow.
 
 ## Writing values
 
@@ -268,8 +269,11 @@ let raw = try Note.fetch(matching: Note.Query(unsafeSQL: "a_text GLOB ?", [patte
 ```
 
 The same tree renders to `r_cue.r_track.r_scene.a_id == %@` and `SUBQUERY(…)` on Core Data, to
-`IN (SELECT …)` and correlated `EXISTS` / `COUNT` on GRDB. Text operators are case-sensitive unless
-`.caseInsensitive`; `.like` takes `*` and `?` as wildcards, `.matches` a regular expression.
+`IN (SELECT …)` and correlated `EXISTS` / `COUNT` on GRDB. Text operators are case- and
+diacritic-sensitive unless `.caseInsensitive` / `.diacriticInsensitive` (Core Data's `[cd]`); `.like` takes `*` and
+`?` as wildcards, `.matches` a regular expression. GRDB folds both sides with Foundation's folding (the
+`DATABASEKIT_FOLD` function every connection of a `Database` registers, `Database.foldFunction` for a bare one),
+beyond ASCII; `.matches` ignores the case through the expression (`(?i)`), the diacritics by folding.
 
 A `Request` bundles a query, a sort and a limit:
 
