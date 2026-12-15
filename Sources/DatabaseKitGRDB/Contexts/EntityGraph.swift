@@ -418,6 +418,23 @@ public final class EntityGraph {
         didWrite = false
     }
 
+    /// Called before the graph's changes are saved, with them (see `Database.observeWillSave(_:)`):
+    /// a work's at its explicit saves and when it returns, the view context's before each of its
+    /// write transactions — which commit its changes. What it changes is written with the rest.
+    var willSave: ((EntityGraph, ContextChanges) -> Void)?
+
+    /// Saves the pending changes, `willSave` told first: a work's are written on its connection,
+    /// committed when it returns; the view context's are committed at once.
+    func save() throws {
+        guard !isDetached else {
+            try saveChanges() // its write transaction tells `willSave`
+            return
+        }
+        reportWillSave()
+        try saveChanges()
+        unreportedWrites.removeAll() // what `willSave` changed is saved, not reported again
+    }
+
     /// Writes the pending changes on the connection: the inserts, then the updates, then the
     /// deletes, each in the tables' order (the deletes reversed). Rethrows the failure of a lazy
     /// load met by a getter (which can't throw), so that a work that read a broken relationship
@@ -680,6 +697,7 @@ public final class EntityGraph {
             result = try store.writer().write { db in
                 heldConnection = db
                 defer { heldConnection = nil }
+                reportWillSave() // its changes written with the rest, in the transaction
                 uncommitted.append(try writePending(on: db))
                 return try body(db)
             }
@@ -743,6 +761,9 @@ public final class EntityGraph {
     private func commit(_ written: WrittenChanges) {
         let recordsRows = !isDetached
         for entity in written.saved {
+            if recordsRows {
+                noteUnreportedWrite(of: entity, kind: entity.isInserted ? .inserted : .updated)
+            }
             entity.didSaveStorage()
             entity.isInserted = false
             entity.isDirty = false
@@ -751,6 +772,9 @@ public final class EntityGraph {
             }
         }
         for entity in written.deleted {
+            if recordsRows {
+                noteUnreportedWrite(of: entity, kind: .deleted)
+            }
             guard let key = key(of: entity) else {
                 continue
             }
@@ -762,6 +786,83 @@ public final class EntityGraph {
         if written.didWrite {
             didWrite = true
         }
+    }
+
+    /// How a change of an object was written.
+    private enum WrittenChange {
+        case inserted
+        case updated
+        case deleted
+    }
+
+    /// The objects a work's query flushes wrote since `willSave` was last told, in the order they
+    /// were first written, with how: told with the pending ones at the next save.
+    private var unreportedWrites: [(entity: DatabaseEntity, change: WrittenChange)] = []
+
+    /// Whether `willSave` runs: a save it makes doesn't tell it again.
+    private var isReportingWillSave = false
+
+    /// Records a work's write of an object for its next report: an insertion stays one when the
+    /// object is updated after, and is forgotten when it is deleted (neither saved nor reported).
+    private func noteUnreportedWrite(
+        of entity: DatabaseEntity,
+        kind: WrittenChange
+    ) {
+        guard willSave != nil else {
+            return
+        }
+        guard let index = unreportedWrites.firstIndex(where: { $0.entity === entity }) else {
+            if !(kind == .deleted && entity.isInserted) { // inserted and deleted before any write
+                unreportedWrites.append((entity, kind))
+            }
+            return
+        }
+        switch (unreportedWrites[index].change, kind) {
+            case (.inserted, .deleted):
+                unreportedWrites.remove(at: index)
+            case (_, .deleted):
+                unreportedWrites[index].change = .deleted
+            default:
+                break
+        }
+    }
+
+    /// Tells `willSave` the changes since it was last told: the written ones (`unreportedWrites`)
+    /// and the pending ones. Nothing when there are none.
+    private func reportWillSave() {
+        guard let willSave, !isReportingWillSave else {
+            return
+        }
+        var changes = unreportedWrites
+        for entity in pending where !changes.contains(where: { $0.entity === entity }) {
+            switch (entity.isInserted, entity.isDeleted) {
+                case (true, false):
+                    changes.append((entity, .inserted))
+                case (false, true):
+                    changes.append((entity, .deleted))
+                case (false, false) where entity.hasStorageChanges:
+                    changes.append((entity, .updated))
+                default:
+                    break
+            }
+        }
+        for (index, change) in changes.enumerated().reversed() where change.entity.isDeleted && change.change != .deleted {
+            if change.change == .inserted {
+                changes.remove(at: index) // inserted, then deleted before the save
+            } else {
+                changes[index].change = .deleted
+            }
+        }
+        unreportedWrites.removeAll()
+        guard !changes.isEmpty else {
+            return
+        }
+        func objects(_ kind: WrittenChange) -> [any DatabaseObject] {
+            changes.filter { $0.change == kind }.compactMap { $0.entity as? any DatabaseObject }
+        }
+        isReportingWillSave = true
+        defer { isReportingWillSave = false }
+        willSave(self, ContextChanges(inserted: objects(.inserted), updated: objects(.updated), deleted: objects(.deleted)))
     }
 
     private func checkCurrent(_ store: DetachedStore) {

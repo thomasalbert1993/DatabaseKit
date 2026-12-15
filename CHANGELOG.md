@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.6.0 — 2026-12-15
+
+- `Database.observeWillSave(_:)`, on both engines: a handler called whenever a context of the
+  database is about to save, with what it saves (`ContextChanges`: the objects inserted, updated
+  and deleted) — Core Data's `NSManagedObjectContextWillSave`. It runs on the context's queue (GRDB:
+  in the write transaction); what it changes is saved with the rest and doesn't call it again. An
+  object is *updated* when its own stored values changed (an attribute or a to-one relationship),
+  not when only a to-many relationship did, alike on both engines.
+- GRDB: a work reports at each `save()` and when it returns, with what it changed since its last
+  save, what a query's flush wrote included (an object inserted then deleted isn't reported); the
+  view context before each of its write transactions.
+
 ## 2.5.0 — 2026-12-15
 
 A view context on GRDB, as on Core Data: the same code keeps its objects across `await`s on both

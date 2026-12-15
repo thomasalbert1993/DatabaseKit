@@ -302,6 +302,10 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         var storeEpoch = 0
         /// The queued operations of this database, until they finish: what `clear()` cancels.
         var operations: [ObjectIdentifier: Operation] = [:]
+        /// The handlers of `observeWillSave(_:)`.
+        var willSaveHandlers: [WillSaveHandler] = []
+        /// The observation of the contexts' saves, made with the first handler.
+        var willSaveObservation: WillSaveObservation?
     }
 
     let state = Mutex(State())

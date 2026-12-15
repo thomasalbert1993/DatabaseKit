@@ -71,8 +71,10 @@ public struct DatabaseContext<Schema: DatabaseSchema> {
     /// Writes the pending changes on the connection. The work's transaction commits them when it
     /// returns; the view context's are committed before this returns. The context then has no
     /// changes, as a saved Core Data context.
+    ///
+    /// The handlers of `Database.observeWillSave(_:)` are called first.
     public func save() throws {
-        try graph.saveChanges()
+        try graph.save()
         graph.didSave()
     }
 

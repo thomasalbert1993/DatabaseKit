@@ -222,6 +222,7 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         )
         let graph = EntityGraph(detached: store, registry: registry, logger: configuration.logger)
         graph.database = self
+        graph.willSave = willSaveReporter
         viewContextBox.graph = graph
         state.withLock { $0.hasViewContext = true }
         return DatabaseContext(graph: graph, database: self)
@@ -242,6 +243,46 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
             }
             if isLatest {
                 return
+            }
+        }
+    }
+
+
+    //-------------------
+    // MARK: Saves
+    //-------------------
+
+    /// A handler of `observeWillSave(_:)`: the context about to save, and what it saves.
+    public typealias WillSaveHandler = @Sendable (DatabaseContext<Schema>, ContextChanges) -> Void
+
+    /// Registers a handler called whenever a context of the database is about to save, with what
+    /// it saves — Core Data's `NSManagedObjectContextWillSave`:
+    ///
+    /// - a work's context at each of its `save()`s and when the work returns, with what it changed
+    ///   since its last save (what a query's flush wrote already included);
+    /// - the view context before each of its write transactions — its `save()`, and the flush of a
+    ///   query, which commits too — with its pending changes.
+    ///
+    /// The handler runs in the write transaction, on the context's connection (the view context's
+    /// on the main actor): what it changes in the context is written with the rest, and doesn't
+    /// call it again. A batch delete, or a context made on a bare connection
+    /// (`DatabaseContext(unsafe:)`), doesn't call it. The handler is kept as long as the database.
+    ///
+    /// - Parameter handler: The handler.
+    public func observeWillSave(_ handler: @escaping WillSaveHandler) {
+        state.withLock { $0.willSaveHandlers.append(handler) }
+    }
+
+    /// What the graphs of the database call before they save: the handlers, given the graph's context.
+    private var willSaveReporter: (EntityGraph, ContextChanges) -> Void {
+        { [weak self] graph, changes in
+            guard let self else {
+                return
+            }
+            let handlers = state.withLock { $0.willSaveHandlers }
+            let context = DatabaseContext(graph: graph, database: self)
+            for handler in handlers {
+                handler(context, changes)
             }
         }
     }
@@ -303,6 +344,8 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         var epoch = 0
         /// Whether the view context of the open store was made: the writes then refresh it.
         var hasViewContext = false
+        /// The handlers of `observeWillSave(_:)`.
+        var willSaveHandlers: [WillSaveHandler] = []
     }
 
     private let state = Mutex(State())
@@ -402,10 +445,11 @@ public final class Database<Schema: DatabaseSchema>: Sendable {
         defer { db.remove(transactionObserver: observer) }
         let graph = EntityGraph(db: db, registry: registry, readOnly: false, logger: configuration.logger)
         graph.database = self
+        graph.willSave = willSaveReporter
         defer { graph.invalidate() }
         let context = DatabaseContext(graph: graph, database: self)
         let result = try task(context)
-        try graph.saveChanges()
+        try graph.save()
         #if DEBUG
         if configuration.checksForeignKeys {
             try db.checkForeignKeys()

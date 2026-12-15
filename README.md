@@ -391,6 +391,22 @@ Core Data: `FetchController<Note>(matching: .isPinned(true), sortedBy: [.score],
 request on the view context and coalesces changes (`onChange`, `refetch()`). GRDB: observe with
 GRDB's `ValueObservation` on `database.writer`.
 
+### Before a save
+
+`database.observeWillSave { context, changes in … }` is called whenever a context of the database is
+about to save, with what it saves (`ContextChanges`: `inserted`, `updated`, `deleted`) — Core Data's
+`NSManagedObjectContextWillSave`, on both engines. It runs on the context's queue (GRDB: in the write
+transaction); what it changes is saved with the rest and doesn't call it again: the place for
+derived rows kept in step with their sources, such as search indexes.
+
+- An object is *updated* when its own stored values changed — an attribute or a to-one
+  relationship; one changed only through a to-many relationship isn't.
+- GRDB: a work reports at each `save()` and when it returns, with what it changed since its last
+  save (what a query's flush wrote included); the view context before each of its write
+  transactions (`save()`, a query's flush).
+- Batch requests, and contexts made on a bare connection (`DatabaseContext(unsafe:)`, GRDB), don't
+  report.
+
 ## Clearing and exporting
 
 `clear()` calls `willClear`, destroys and recreates the store — seeded again when there is a
