@@ -43,21 +43,22 @@ public struct DatabaseContext<Schema: DatabaseSchema> {
         graph.isReadOnly
     }
 
-    /// Whether the context's work changed anything.
+    /// Whether the context's work changed anything since its last save.
     public var hasChanges: Bool {
         graph.hasChanges
     }
 
     /// Writes the pending changes on the connection. The work's transaction commits them when it
-    /// returns.
+    /// returns. The context then has no changes, as a saved Core Data context.
     public func save() throws {
         try graph.saveChanges()
+        graph.didSave()
     }
 
     /// Writes the pending changes when there are any.
     public func saveIfNeeded() throws {
         if graph.hasChanges {
-            try graph.saveChanges()
+            try save()
         }
     }
 

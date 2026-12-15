@@ -324,11 +324,17 @@ public final class EntityGraph {
         }
     }
 
-    /// Whether the work changed anything: an entity inserted or deleted, a column whose value
-    /// changed, a join written with other targets, saved already or not (a query flushes the
-    /// pending writes). A value assigned again isn't a change.
+    /// Whether the work changed anything since its last save: an entity inserted or deleted, a
+    /// column whose value changed, a join written with other targets — written already by a query's
+    /// flush or not. A value assigned again isn't a change; after `didSave()`, nothing is (as Core
+    /// Data's `hasChanges` after a save).
     public var hasChanges: Bool {
         didWrite || pending.contains { $0.isInserted || $0.isDeleted || $0.hasStorageChanges }
+    }
+
+    /// Records an explicit save of the context: the changes written are no longer changes.
+    func didSave() {
+        didWrite = false
     }
 
     /// Writes the pending changes on the connection: the inserts, then the updates, then the

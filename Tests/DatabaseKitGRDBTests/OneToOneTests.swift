@@ -128,3 +128,28 @@ struct LoadedReferencesTests {
         }
     }
 }
+
+@Suite("Saving: a saved context has no changes, as Core Data's")
+struct SavedChangesTests {
+
+    @Test("A change is a change until the context is saved, a flush by a query isn't a save")
+    func hasChangesAfterSave() throws {
+        let database: Database<OneToOneSchema> = .ephemeral(name: "SavedChangesTests-\(UUID().uuidString)")
+        try database.setup()
+        try database.performAndSave { context in
+            #expect(!context.hasChanges)
+            _ = try ChainStep.create(id: "1", in: context)
+            #expect(context.hasChanges)
+            _ = try ChainStep.fetch(id: "1", in: context) // the query flushes the insert
+            #expect(context.hasChanges)
+            try context.saveIfNeeded()
+            #expect(!context.hasChanges)
+            _ = try ChainStep.create(id: "2", in: context)
+            #expect(context.hasChanges)
+            try context.save()
+            #expect(!context.hasChanges)
+        }
+        let count = try database.perform { try ChainStep.count(in: $0) }
+        #expect(count == 2)
+    }
+}
