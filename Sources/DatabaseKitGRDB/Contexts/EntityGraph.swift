@@ -239,6 +239,40 @@ public final class EntityGraph {
         noteChange(of: entity)
         if let type = type(of: entity) as? DatabaseEntity.Type {
             forgetRelations(ofTable: type.tableName)
+            nullifyLoadedReferences(to: entity, table: type.tableName)
+        }
+    }
+
+    /// Clears the to-one columns of the loaded objects naming a deleted entity, as the database's
+    /// `ON DELETE SET NULL` does for the rows: an object saved later in the work would write the
+    /// identifier back, and fail the foreign key (Core Data's nullify rule does the same).
+    private func nullifyLoadedReferences(
+        to deleted: DatabaseEntity,
+        table deletedTable: String
+    ) {
+        var columnsByTable = [String: [String]]()
+        for table in registry.tables {
+            let columns = table.columns.filter { $0.references == deletedTable }.map(\.name)
+            if !columns.isEmpty {
+                columnsByTable[table.name] = columns
+            }
+        }
+        guard !columnsByTable.isEmpty else {
+            return
+        }
+        let deletedID = deleted.identityKey
+        for (key, object) in objects where !object.isDeleted && object !== deleted {
+            guard let columns = columnsByTable[key.table] else {
+                continue
+            }
+            var values = [String: DatabaseValue]()
+            guard (try? object.encodeStorage(into: &values)) != nil else {
+                continue
+            }
+            for column in columns where values[column] == deletedID {
+                object.setStorageValue(nil, forKey: column)
+                noteChange(of: object)
+            }
         }
     }
 

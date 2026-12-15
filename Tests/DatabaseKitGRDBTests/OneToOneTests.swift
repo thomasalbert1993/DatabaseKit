@@ -97,3 +97,34 @@ struct OneToOneTests {
         }
     }
 }
+
+@Suite("Deletion: the loaded objects naming a deleted one forget it")
+struct LoadedReferencesTests {
+
+    let database: Database<OneToOneSchema>
+
+    init() throws {
+        database = .ephemeral(name: "LoadedReferencesTests-\(UUID().uuidString)")
+        try database.setup()
+    }
+
+    @Test("A loaded step whose previous one is deleted no longer names it, and saves when changed again")
+    func loadedReferenceNullified() throws {
+        try database.performAndSave { context in
+            let first = try ChainStep.create(id: "1", in: context)
+            let second = try ChainStep.create(id: "2", in: context)
+            first.next = second
+        }
+        try database.performAndSave { context in
+            let second = try ChainStep.fetch(id: "2", in: context)
+            #expect(second.previous?.id == "1") // loaded, naming the first
+            context.delete(try ChainStep.fetch(id: "1", in: context))
+            second.next = try ChainStep.create(id: "3", in: context) // written again in the work
+        }
+        try database.perform { context in
+            let second = try ChainStep.fetch(id: "2", in: context)
+            #expect(second.previous == nil)
+            #expect(second.next?.id == "3")
+        }
+    }
+}

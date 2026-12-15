@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.1 — 2026-12-15
+
+- GRDB: deleting an entity clears the to-one columns naming it on the objects already loaded in the
+  work, as `ON DELETE SET NULL` does for the rows (and Core Data's nullify rule): an object written
+  again later in the work no longer writes the identifier back and fails the foreign key.
+
 ## 2.4.0 — 2026-12-14
 
 - One-to-one relationships on GRDB: `@Relationship(inverseKey:)` on a to-one names the target's
